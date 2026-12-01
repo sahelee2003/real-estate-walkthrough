@@ -1,13 +1,46 @@
 "use client";
 
-import React, { useRef, useMemo } from "react";
+import React, { useRef, useMemo, useEffect } from "react";
 import { useFrame } from "@react-three/fiber";
+import { RoundedBox } from "@react-three/drei";
 import * as THREE from "three";
+import { RectAreaLightUniformsLib } from "three/examples/jsm/lights/RectAreaLightUniformsLib.js";
 import {
   createConcreteTextures,
-  createCedarTextures,
+  createPlasterTextures,
+  createWoodTextures,
+  createLinenTextures,
+  createBrushedMetalTextures,
+  createGrassTextures,
+  createSoilMulchTextures,
+  createStoneTextures,
   createTravertineTextures,
 } from "@/utils/proceduralTextures";
+import { WorldUVBox, ArchitecturalWallPanel } from "./WorldUVBox";
+import {
+  createPlumpPillowGeometry,
+  createDrapedDuvetGeometry,
+  createFoldedThrowBlanketGeometry,
+  createSculptedCushionGeometry,
+  createBolsterPillowGeometry,
+  createCurvedDiningSeatGeometry,
+  createCurvedDiningBackrestGeometry,
+  createContouredStoolSeatGeometry,
+  createLatheVaseGeometry,
+} from "@/utils/organicGeometry";
+import {
+  SculptedTree,
+  LeafyShrub,
+  JaggedBoulder,
+  LawnGrassBed,
+} from "./OrganicNature";
+import {
+  VaseWithBranches,
+  CeramicBowl,
+  BookStack,
+  ShelfBookRow,
+  FramedCanvasArt,
+} from "./SculptedDecor";
 
 interface VillaModelProps {
   stageProgress: number; // 0.0 to 5.0
@@ -29,111 +62,217 @@ export function VillaModel({
   const exteriorGroupRef = useRef<THREE.Group>(null);
   const waterMeshRef = useRef<THREE.Mesh>(null);
 
-  // Procedural PBR Textures generated via Canvas
-  const concreteTextures = useMemo(() => createConcreteTextures(), []);
-  const cedarTextures = useMemo(() => createCedarTextures(), []);
+  // Initialize RectAreaLight LTC lookup textures once on client
+  useEffect(() => {
+    RectAreaLightUniformsLib.init();
+  }, []);
+
+  // Procedural PBR Textures generated via Canvas (world-UV ready [1,1] repeat where WorldUVBox scales meters)
+  const concreteTextures = useMemo(() => createConcreteTextures([1, 1]), []);
+  const plasterTextures = useMemo(() => createPlasterTextures([1, 1]), []);
+  const cedarTextures = useMemo(() => createWoodTextures("cedar", [1, 1]), []);
+  const oakTextures = useMemo(() => createWoodTextures("oak", [1, 1]), []);
+  const walnutTextures = useMemo(() => createWoodTextures("walnut", [1, 1]), []);
+  const linenTextures = useMemo(() => createLinenTextures([6, 6]), []);
+  const brushedMetalTextures = useMemo(() => createBrushedMetalTextures([2, 2]), []);
+  const grassTextures = useMemo(() => createGrassTextures([4, 4]), []);
+  const soilMulchTextures = useMemo(() => createSoilMulchTextures([5, 5]), []);
+  const stoneTextures = useMemo(() => createStoneTextures([2, 2]), []);
+  const plinthStoneTextures = useMemo(() => createStoneTextures([6, 6]), []);
   const travertineTextures = useMemo(() => createTravertineTextures(), []);
+
+  // Precomputed sculpted BufferGeometries for soft furniture & organic seating
+  const organicGeos = useMemo(() => {
+    return {
+      sofaSeatCushion: createSculptedCushionGeometry(1.06, 0.20, 0.96, 0.036, 0.012),
+      sofaChaiseCushion: createSculptedCushionGeometry(0.92, 0.20, 1.48, 0.036, 0.012),
+      sofaBackCushion: createSculptedCushionGeometry(0.96, 0.44, 0.18, 0.032, 0.012),
+      sofaArmCushion: createSculptedCushionGeometry(0.22, 0.36, 0.98, 0.024, 0.01),
+      sofaThrowPillow: createPlumpPillowGeometry(0.48, 0.15, 0.42),
+      sofaBolster: createBolsterPillowGeometry(0.085, 0.56),
+      bedPillowBack: createPlumpPillowGeometry(0.76, 0.18, 0.46),
+      bedPillowFront: createPlumpPillowGeometry(0.62, 0.15, 0.38),
+      bedDuvet: createDrapedDuvetGeometry(2.44, 0.05, 1.76, 0.24),
+      bedThrowBlanket: createFoldedThrowBlanketGeometry(2.46, 0.036, 0.64, 0.22),
+      studyChairSeat: createSculptedCushionGeometry(0.76, 0.16, 0.74, 0.036, 0.012),
+      studyChairBack: createSculptedCushionGeometry(0.74, 0.48, 0.15, 0.032, 0.012),
+      studyChairBolster: createBolsterPillowGeometry(0.075, 0.54),
+      diningSeat: createCurvedDiningSeatGeometry(0.48, 0.046, 0.44),
+      diningBackrest: createCurvedDiningBackrestGeometry(0.50, 0.30, 0.036),
+      barStoolSeat: createContouredStoolSeatGeometry(0.22),
+      lampBase: createLatheVaseGeometry("amphora", 0.38),
+    };
+  }, []);
+
+  const duskGlowBoost = timeOfDay === "dusk" ? 1.45 : timeOfDay === "dawn" ? 1.15 : 1.0;
 
   // Photorealistic Architectural Materials
   const materials = useMemo(() => {
     return {
       limestonePlinth: new THREE.MeshStandardMaterial({
-        color: "#DFD8CE",
-        roughness: 0.88,
+        color: "#E4DDD3",
+        map: plinthStoneTextures.map,
+        bumpMap: plinthStoneTextures.bumpMap,
+        bumpScale: 0.012,
+        roughnessMap: plinthStoneTextures.roughnessMap,
+        roughness: 0.96,
         metalness: 0.02,
-        bumpMap: concreteTextures.bumpMap,
-        bumpScale: 0.02,
       }),
       concrete: new THREE.MeshStandardMaterial({
-        color: "#C5C0B8",
+        color: "#D3CDC3",
         map: concreteTextures.map,
         bumpMap: concreteTextures.bumpMap,
-        bumpScale: 0.035,
+        bumpScale: 0.008,
         roughnessMap: concreteTextures.roughnessMap,
-        roughness: 0.88,
-        metalness: 0.03,
+        roughness: 1.0, // Driven by concrete roughnessMap (0.78 - 0.94)
+        metalness: 0.02,
+      }),
+      interiorPlaster: new THREE.MeshStandardMaterial({
+        color: "#F0EAE0",
+        map: plasterTextures.map,
+        bumpMap: plasterTextures.bumpMap,
+        bumpScale: 0.008,
+        roughnessMap: plasterTextures.roughnessMap,
+        roughness: 1.0, // Driven by plaster roughnessMap (0.78 - 0.92)
+        metalness: 0.01,
+      }),
+      shadowReveal: new THREE.MeshStandardMaterial({
+        color: "#1B1917",
+        roughness: 0.92,
+        metalness: 0.15,
       }),
       concreteDark: new THREE.MeshStandardMaterial({
-        color: "#58544E",
-        roughness: 0.85,
-        metalness: 0.05,
+        color: "#5D5852",
+        map: concreteTextures.map,
+        bumpMap: concreteTextures.bumpMap,
+        bumpScale: 0.008,
+        roughnessMap: concreteTextures.roughnessMap,
+        roughness: 1.0,
+        metalness: 0.04,
       }),
       darkSlate: new THREE.MeshStandardMaterial({
-        color: "#242A2C",
-        roughness: 0.72,
+        color: "#2A3134",
+        map: stoneTextures.map,
+        bumpMap: stoneTextures.bumpMap,
+        bumpScale: 0.015,
+        roughness: 0.65,
         metalness: 0.08,
       }),
       timberLouver: new THREE.MeshStandardMaterial({
-        color: "#9A6847",
+        color: "#FFFFFF",
         map: cedarTextures.map,
         bumpMap: cedarTextures.bumpMap,
-        bumpScale: 0.04,
+        bumpScale: 0.014,
         roughnessMap: cedarTextures.roughnessMap,
-        roughness: 0.72,
-        metalness: 0.02,
+        roughness: 1.0, // Satin ~0.42
+        metalness: 0.03,
       }),
       oakInterior: new THREE.MeshStandardMaterial({
-        color: "#C2A783",
-        map: cedarTextures.map,
-        roughness: 0.65,
-        metalness: 0.02,
+        color: "#FFFFFF",
+        map: oakTextures.map,
+        bumpMap: oakTextures.bumpMap,
+        bumpScale: 0.012,
+        roughnessMap: oakTextures.roughnessMap,
+        roughness: 1.0, // Satin ~0.42
+        metalness: 0.03,
+      }),
+      walnutWood: new THREE.MeshStandardMaterial({
+        color: "#FFFFFF",
+        map: walnutTextures.map,
+        bumpMap: walnutTextures.bumpMap,
+        bumpScale: 0.012,
+        roughnessMap: walnutTextures.roughnessMap,
+        roughness: 1.0, // Satin ~0.42
+        metalness: 0.04,
       }),
       steelStringer: new THREE.MeshStandardMaterial({
-        color: "#1E1E1E",
-        roughness: 0.5,
-        metalness: 0.75,
+        color: "#323234",
+        map: brushedMetalTextures.map,
+        bumpMap: brushedMetalTextures.bumpMap,
+        bumpScale: 0.012,
+        roughnessMap: brushedMetalTextures.roughnessMap,
+        roughness: 1.0, // Centered at ~0.25 brushed anodized finish
+        metalness: 0.85,
       }),
       darkSteel: new THREE.MeshStandardMaterial({
-        color: "#181716",
-        roughness: 0.45,
-        metalness: 0.65,
+        color: "#2C2B2A",
+        map: brushedMetalTextures.map,
+        bumpMap: brushedMetalTextures.bumpMap,
+        bumpScale: 0.01,
+        roughnessMap: brushedMetalTextures.roughnessMap,
+        roughness: 1.0,
+        metalness: 0.85,
       }),
       bronzeFrame: new THREE.MeshStandardMaterial({
-        color: "#242220",
-        roughness: 0.4,
-        metalness: 0.6,
+        color: "#3B3733",
+        map: brushedMetalTextures.map,
+        bumpMap: brushedMetalTextures.bumpMap,
+        bumpScale: 0.012,
+        roughnessMap: brushedMetalTextures.roughnessMap,
+        roughness: 1.0, // ~0.25 brushed anodized bronze/aluminum
+        metalness: 0.85,
       }),
       glass: new THREE.MeshPhysicalMaterial({
-        color: "#DCE3E6",
-        transparent: true,
-        opacity: 0.28,
-        roughness: 0.04,
-        metalness: 0.1,
-        transmission: 0.82,
+        color: "#E4ECEE",
+        transparent: false,
+        roughness: 0.05,
+        metalness: 0.04,
+        transmission: 0.90,
         ior: 1.5,
-      }),
-      poolWater: new THREE.MeshPhysicalMaterial({
-        color: "#1E282C",
-        roughness: 0.06,
-        metalness: 0.1,
+        thickness: 0.06,
         reflectivity: 0.9,
         clearcoat: 1.0,
         clearcoatRoughness: 0.04,
-        transmission: 0.2,
+        envMapIntensity: 1.25,
+      }),
+      poolWater: new THREE.MeshPhysicalMaterial({
+        color: "#1B262B",
+        roughness: 0.05,
+        metalness: 0.08,
+        reflectivity: 0.95,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.03,
+        transmission: 0.22,
         ior: 1.333,
         transparent: true,
         opacity: 0.92,
+        envMapIntensity: 1.35,
       }),
       travertine: new THREE.MeshStandardMaterial({
-        color: "#E8E2D8",
+        color: "#F2ECE3",
         map: travertineTextures.map,
         bumpMap: travertineTextures.bumpMap,
         bumpScale: 0.04,
-        roughness: 0.85,
+        roughnessMap: travertineTextures.roughnessMap,
+        roughness: 0.95,
         metalness: 0.02,
       }),
       linenFabric: new THREE.MeshStandardMaterial({
-        color: "#DDD6CB",
-        roughness: 0.96,
+        color: "#E0D9CE",
+        map: linenTextures.map,
+        bumpMap: linenTextures.bumpMap,
+        bumpScale: 0.025,
+        roughnessMap: linenTextures.roughnessMap,
+        roughness: 1.0, // High matte textile weave (0.88 - 0.98)
+        metalness: 0.0,
       }),
       linenCharcoal: new THREE.MeshStandardMaterial({
-        color: "#343230",
-        roughness: 0.92,
+        color: "#3B3835",
+        map: linenTextures.map,
+        bumpMap: linenTextures.bumpMap,
+        bumpScale: 0.025,
+        roughnessMap: linenTextures.roughnessMap,
+        roughness: 1.0,
+        metalness: 0.0,
       }),
       quartzIsland: new THREE.MeshStandardMaterial({
-        color: "#DAD3C8",
-        roughness: 0.28,
-        metalness: 0.05,
+        color: "#ECE6DD",
+        map: stoneTextures.map,
+        bumpMap: stoneTextures.bumpMap,
+        bumpScale: 0.012,
+        roughness: 0.24,
+        metalness: 0.04,
+        envMapIntensity: 0.85,
       }),
       blueprintLines: new THREE.MeshBasicMaterial({
         color: "#282624",
@@ -142,58 +281,76 @@ export function VillaModel({
       }),
       foliageDark: new THREE.MeshStandardMaterial({
         color: "#4A5B3E",
-        roughness: 0.85,
+        bumpMap: grassTextures.bumpMap,
+        bumpScale: 0.02,
+        roughness: 0.86,
       }),
       foliageLight: new THREE.MeshStandardMaterial({
         color: "#5E7050",
-        roughness: 0.85,
+        bumpMap: grassTextures.bumpMap,
+        bumpScale: 0.02,
+        roughness: 0.86,
       }),
       treeTrunk: new THREE.MeshStandardMaterial({
-        color: "#383028",
-        roughness: 0.9,
-      }),
-      warmGlow: new THREE.MeshBasicMaterial({
-        color: "#FFF0D4",
+        color: "#463B30",
+        map: walnutTextures.map,
+        bumpMap: walnutTextures.bumpMap,
+        bumpScale: 0.05,
+        roughness: 0.92,
       }),
       artworkCanvas: new THREE.MeshStandardMaterial({
-        color: "#E5DFD7",
-        roughness: 0.9,
+        color: "#EAE4DC",
+        map: linenTextures.map,
+        bumpMap: linenTextures.bumpMap,
+        bumpScale: 0.015,
+        roughness: 0.92,
       }),
-      artworkInk: new THREE.MeshBasicMaterial({
+      artworkInk: new THREE.MeshStandardMaterial({
         color: "#201F1E",
+        roughness: 0.85,
       }),
       basaltGravel: new THREE.MeshStandardMaterial({
-        color: "#222426",
-        map: concreteTextures.map,
-        bumpMap: concreteTextures.bumpMap,
-        bumpScale: 0.08,
-        roughness: 0.95,
-        metalness: 0.04,
+        color: "#D5D2CE",
+        map: soilMulchTextures.map,
+        bumpMap: soilMulchTextures.bumpMap,
+        bumpScale: 0.09,
+        roughnessMap: soilMulchTextures.roughnessMap,
+        roughness: 1.0,
+        metalness: 0.03,
       }),
       lawnTurf: new THREE.MeshStandardMaterial({
-        color: "#4E6537",
-        map: concreteTextures.map,
-        bumpMap: concreteTextures.bumpMap,
-        bumpScale: 0.035,
+        color: "#FFFFFF",
+        map: grassTextures.map,
+        bumpMap: grassTextures.bumpMap,
+        bumpScale: 0.05,
+        roughnessMap: grassTextures.roughnessMap,
+        roughness: 1.0,
+        metalness: 0.01,
+      }),
+      limestoneEdging: new THREE.MeshStandardMaterial({
+        color: "#E4DDD3",
+        map: stoneTextures.map,
+        bumpMap: stoneTextures.bumpMap,
+        bumpScale: 0.02,
+        roughnessMap: stoneTextures.roughnessMap,
         roughness: 0.92,
         metalness: 0.02,
       }),
-      limestoneEdging: new THREE.MeshStandardMaterial({
-        color: "#DCD5CB",
-        roughness: 0.82,
-        metalness: 0.02,
-      }),
       boulderStone1: new THREE.MeshStandardMaterial({
-        color: "#8D8982",
-        bumpMap: concreteTextures.bumpMap,
-        bumpScale: 0.06,
-        roughness: 0.88,
+        color: "#9A958E",
+        map: stoneTextures.map,
+        bumpMap: stoneTextures.bumpMap,
+        bumpScale: 0.065,
+        roughnessMap: stoneTextures.roughnessMap,
+        roughness: 0.96,
       }),
       boulderStone2: new THREE.MeshStandardMaterial({
-        color: "#A19C94",
-        bumpMap: concreteTextures.bumpMap,
-        bumpScale: 0.05,
-        roughness: 0.85,
+        color: "#B0ABA2",
+        map: stoneTextures.map,
+        bumpMap: stoneTextures.bumpMap,
+        bumpScale: 0.055,
+        roughnessMap: stoneTextures.roughnessMap,
+        roughness: 0.94,
       }),
       agaveBladeDark: new THREE.MeshStandardMaterial({
         color: "#4B6858",
@@ -205,18 +362,37 @@ export function VillaModel({
       }),
       bushMoss: new THREE.MeshStandardMaterial({
         color: "#586D45",
+        bumpMap: grassTextures.bumpMap,
+        bumpScale: 0.025,
         roughness: 0.88,
       }),
       bushOlive: new THREE.MeshStandardMaterial({
         color: "#6C8054",
+        bumpMap: grassTextures.bumpMap,
+        bumpScale: 0.025,
         roughness: 0.88,
       }),
       cypressFoliage: new THREE.MeshStandardMaterial({
         color: "#364A2F",
+        bumpMap: grassTextures.bumpMap,
+        bumpScale: 0.03,
         roughness: 0.88,
       }),
     };
-  }, [concreteTextures, cedarTextures, travertineTextures]);
+  }, [
+    concreteTextures,
+    plasterTextures,
+    cedarTextures,
+    oakTextures,
+    walnutTextures,
+    linenTextures,
+    brushedMetalTextures,
+    grassTextures,
+    soilMulchTextures,
+    stoneTextures,
+    plinthStoneTextures,
+    travertineTextures,
+  ]);
 
   // Frame animation loop lerping each architectural stage
   useFrame((state, delta) => {
@@ -226,11 +402,12 @@ export function VillaModel({
     // 1. Floorplan Blueprint Lines: full opacity at stage 0, subtle later
     if (floorplanGroupRef.current) {
       const targetOpacity = p < 0.8 ? 0.95 : p < 1.8 ? 0.4 : 0.12;
-      materials.blueprintLines.opacity = THREE.MathUtils.lerp(
-        materials.blueprintLines.opacity,
-        targetOpacity,
-        lerpSpeed
-      );
+      floorplanGroupRef.current.traverse((child) => {
+        if (child instanceof THREE.Mesh && child.userData.isBlueprintLine) {
+          const mat = child.material as THREE.MeshBasicMaterial;
+          mat.opacity = THREE.MathUtils.lerp(mat.opacity, targetOpacity, lerpSpeed);
+        }
+      });
     }
 
     // 2. Structural Concrete: scale.y grows up during stage 0 -> 1
@@ -298,130 +475,23 @@ export function VillaModel({
     }
   });
 
-  // Helper renderers for architectural landscape elements
-  const renderBoulder = (
-    key: string,
-    pos: [number, number, number],
-    scale: [number, number, number],
-    rot: [number, number, number],
-    mat: THREE.Material
-  ) => (
-    <mesh key={key} position={pos} scale={scale} rotation={rot} receiveShadow castShadow material={mat}>
-      <dodecahedronGeometry args={[1, 1]} />
-    </mesh>
-  );
-
+  // Helper renderer for crisp agave rosettes
   const renderAgave = (key: string, pos: [number, number, number], scale = 1.0, dark = false) => (
     <group key={key} position={pos} scale={scale}>
-      {Array.from({ length: 12 }).map((_, bIdx) => {
-        const yaw = (bIdx / 12) * Math.PI * 2 + (bIdx % 2 ? 0.15 : 0);
-        const pitch = bIdx % 3 === 0 ? 0.72 : bIdx % 3 === 1 ? 0.52 : 0.35;
-        const bladeLen = bIdx % 3 === 0 ? 0.42 : bIdx % 3 === 1 ? 0.35 : 0.26;
+      {Array.from({ length: 14 }).map((_, bIdx) => {
+        const yaw = (bIdx / 14) * Math.PI * 2 + (bIdx % 2 ? 0.16 : 0);
+        const pitch = bIdx % 3 === 0 ? 0.74 : bIdx % 3 === 1 ? 0.52 : 0.32;
+        const bladeLen = bIdx % 3 === 0 ? 0.44 : bIdx % 3 === 1 ? 0.36 : 0.26;
         return (
           <group key={`ag-blade-${bIdx}`} rotation={[0, yaw, 0]}>
             <group rotation={[pitch, 0, 0]}>
               <mesh position={[0, bladeLen / 2, 0]} castShadow material={dark ? materials.agaveBladeDark : materials.agaveBladeLight}>
-                <coneGeometry args={[0.032, bladeLen, 4]} />
+                <coneGeometry args={[0.032, bladeLen, 5]} />
               </mesh>
             </group>
           </group>
         );
       })}
-      <mesh position={[0, 0.04, 0]} material={materials.agaveBladeDark}>
-        <sphereGeometry args={[0.05, 8, 8]} />
-      </mesh>
-    </group>
-  );
-
-  const renderBush = (key: string, pos: [number, number, number], scale: [number, number, number] = [1, 1, 1], olive = false) => (
-    <group key={key} position={pos} scale={scale}>
-      <mesh position={[0, 0.16, 0]} castShadow material={olive ? materials.bushOlive : materials.bushMoss}>
-        <dodecahedronGeometry args={[0.3, 1]} />
-      </mesh>
-      <mesh position={[0.15, 0.12, 0.08]} castShadow material={olive ? materials.bushOlive : materials.bushMoss}>
-        <dodecahedronGeometry args={[0.22, 1]} />
-      </mesh>
-      <mesh position={[-0.12, 0.11, -0.07]} castShadow material={olive ? materials.bushMoss : materials.bushOlive}>
-        <dodecahedronGeometry args={[0.2, 1]} />
-      </mesh>
-    </group>
-  );
-
-  const renderCypress = (key: string, pos: [number, number, number], scale = 1.0) => (
-    <group key={key} position={pos} scale={scale}>
-      <mesh position={[0, 0.6, 0]} castShadow material={materials.treeTrunk}>
-        <cylinderGeometry args={[0.07, 0.11, 1.2, 8]} />
-      </mesh>
-      <mesh position={[0, 1.9, 0]} castShadow material={materials.cypressFoliage}>
-        <coneGeometry args={[0.46, 2.5, 10]} />
-      </mesh>
-      <mesh position={[0, 3.2, 0]} castShadow material={materials.cypressFoliage}>
-        <coneGeometry args={[0.36, 2.0, 10]} />
-      </mesh>
-      <mesh position={[0, 4.2, 0]} castShadow material={materials.cypressFoliage}>
-        <coneGeometry args={[0.22, 1.5, 8]} />
-      </mesh>
-    </group>
-  );
-
-  const renderMultiStem = (key: string, pos: [number, number, number], scale = 1.0) => (
-    <group key={key} position={pos} scale={scale}>
-      <mesh position={[-0.1, 0.8, 0]} rotation={[0.15, 0, 0.2]} castShadow material={materials.treeTrunk}>
-        <cylinderGeometry args={[0.035, 0.06, 1.6, 6]} />
-      </mesh>
-      <mesh position={[0.1, 0.85, 0.08]} rotation={[-0.18, 0.2, -0.22]} castShadow material={materials.treeTrunk}>
-        <cylinderGeometry args={[0.03, 0.055, 1.7, 6]} />
-      </mesh>
-      <mesh position={[0, 0.75, -0.1]} rotation={[0.2, -0.3, -0.1]} castShadow material={materials.treeTrunk}>
-        <cylinderGeometry args={[0.035, 0.05, 1.5, 6]} />
-      </mesh>
-      <mesh position={[-0.28, 1.75, 0.1]} castShadow material={materials.foliageLight}>
-        <icosahedronGeometry args={[0.4, 1]} />
-      </mesh>
-      <mesh position={[0.3, 1.85, -0.1]} castShadow material={materials.foliageDark}>
-        <icosahedronGeometry args={[0.38, 1]} />
-      </mesh>
-      <mesh position={[0.05, 2.15, -0.05]} castShadow material={materials.foliageLight}>
-        <icosahedronGeometry args={[0.36, 1]} />
-      </mesh>
-      <mesh position={[-0.05, 1.5, -0.26]} castShadow material={materials.foliageDark}>
-        <icosahedronGeometry args={[0.3, 1]} />
-      </mesh>
-    </group>
-  );
-
-  const renderOliveTree = (key: string, pos: [number, number, number], scale = 1.05) => (
-    <group key={key} position={pos} scale={scale}>
-      <mesh position={[0, 0.22, 0]} receiveShadow material={materials.concreteDark}>
-        <boxGeometry args={[1.4, 0.44, 1.4]} />
-      </mesh>
-      <mesh position={[0, 0.44, 0]} material={materials.darkSlate}>
-        <boxGeometry args={[1.2, 0.02, 1.2]} />
-      </mesh>
-      <mesh position={[0, 1.05, 0]} castShadow material={materials.treeTrunk}>
-        <cylinderGeometry args={[0.08, 0.15, 1.3, 8]} />
-      </mesh>
-      <mesh position={[-0.15, 1.8, 0.06]} rotation={[0.22, 0.08, 0.35]} castShadow material={materials.treeTrunk}>
-        <cylinderGeometry args={[0.05, 0.08, 1.0, 6]} />
-      </mesh>
-      <mesh position={[0.16, 1.85, -0.06]} rotation={[-0.18, 0.15, -0.3]} castShadow material={materials.treeTrunk}>
-        <cylinderGeometry args={[0.045, 0.075, 1.05, 6]} />
-      </mesh>
-      <mesh position={[-0.22, 2.35, 0.12]} castShadow material={materials.foliageDark}>
-        <icosahedronGeometry args={[0.48, 1]} />
-      </mesh>
-      <mesh position={[0.26, 2.45, -0.08]} castShadow material={materials.foliageLight}>
-        <icosahedronGeometry args={[0.46, 1]} />
-      </mesh>
-      <mesh position={[0.04, 2.8, 0.04]} castShadow material={materials.foliageDark}>
-        <icosahedronGeometry args={[0.44, 1]} />
-      </mesh>
-      <mesh position={[-0.06, 2.4, -0.24]} castShadow material={materials.foliageLight}>
-        <icosahedronGeometry args={[0.38, 1]} />
-      </mesh>
-      <mesh position={[0.18, 2.15, 0.2]} castShadow material={materials.foliageDark}>
-        <icosahedronGeometry args={[0.35, 1]} />
-      </mesh>
     </group>
   );
 
@@ -432,23 +502,20 @@ export function VillaModel({
       {/* ================================================================= */}
       <group position={[0, 0, 0]}>
         {/* Monolithic 0.6m thick Chamfered Limestone Plinth */}
-        <mesh position={[0, -0.3, 0]} receiveShadow material={materials.limestonePlinth}>
-          <boxGeometry args={[22.4, 0.6, 21.0]} />
-        </mesh>
+        <RoundedBox
+          args={[22.4, 0.6, 21.0]}
+          radius={0.025}
+          smoothness={3}
+          position={[0, -0.3, 0]}
+          receiveShadow
+          material={materials.limestonePlinth}
+        />
 
-        {/* Crisp Perimeter Curb Walls Framing the Site */}
-        <mesh position={[0, 0.08, 10.4]} receiveShadow material={materials.concrete}>
-          <boxGeometry args={[22.4, 0.16, 0.25]} />
-        </mesh>
-        <mesh position={[0, 0.08, -10.4]} receiveShadow material={materials.concrete}>
-          <boxGeometry args={[22.4, 0.16, 0.25]} />
-        </mesh>
-        <mesh position={[-11.1, 0.08, 0]} receiveShadow material={materials.concrete}>
-          <boxGeometry args={[0.25, 0.16, 21.0]} />
-        </mesh>
-        <mesh position={[11.1, 0.08, 0]} receiveShadow material={materials.concrete}>
-          <boxGeometry args={[0.25, 0.16, 21.0]} />
-        </mesh>
+        {/* Crisp Perimeter Curb Walls Framing the Site (World-Scale UVs) */}
+        <WorldUVBox args={[22.4, 0.16, 0.25]} tileSize={2.4} position={[0, 0.08, 10.4]} receiveShadow material={materials.concrete} />
+        <WorldUVBox args={[22.4, 0.16, 0.25]} tileSize={2.4} position={[0, 0.08, -10.4]} receiveShadow material={materials.concrete} />
+        <WorldUVBox args={[0.25, 0.16, 21.0]} tileSize={2.4} position={[-11.1, 0.08, 0]} receiveShadow material={materials.concrete} />
+        <WorldUVBox args={[0.25, 0.16, 21.0]} tileSize={2.4} position={[11.1, 0.08, 0]} receiveShadow material={materials.concrete} />
       </group>
 
       {/* ================================================================= */}
@@ -477,6 +544,7 @@ export function VillaModel({
             key={`fp-line-${idx}`}
             position={line.pos as [number, number, number]}
             rotation={[-Math.PI / 2, 0, 0]}
+            userData={{ isBlueprintLine: true }}
             material={materials.blueprintLines}
           >
             <planeGeometry args={line.size as [number, number]} />
@@ -489,23 +557,15 @@ export function VillaModel({
       {/* REAL OPEN STAIRWELL VOID IN SECOND-FLOOR SLAB & CONTINUOUS ROOF  */}
       {/* ================================================================= */}
       <group ref={structuralGroupRef}>
-        {/* Main Ground Floor Concrete Slab (Top surface at Y = 0.30) */}
-        <mesh position={[0, 0.15, -0.8]} receiveShadow castShadow material={materials.concrete}>
-          <boxGeometry args={[18.4, 0.3, 9.4]} />
-        </mesh>
+        {/* Main Ground Floor Concrete Slab (Top surface at Y = 0.30, World-UV) */}
+        <WorldUVBox args={[18.4, 0.3, 9.4]} tileSize={2.4} position={[0, 0.15, -0.8]} receiveShadow castShadow material={materials.concrete} />
 
         {/* Upper Floor West Slab: ends at X = -0.5 (leaving open void between -0.5 and +1.5) */}
-        <mesh position={[-4.85, 3.65, -0.8]} receiveShadow castShadow material={materials.concrete}>
-          <boxGeometry args={[8.7, 0.3, 9.4]} />
-        </mesh>
+        <WorldUVBox args={[8.7, 0.3, 9.4]} tileSize={2.4} uvOffset={[0.1, 0]} position={[-4.85, 3.65, -0.8]} receiveShadow castShadow material={materials.concrete} />
         {/* Upper Floor East Slab: starts at X = +1.5 */}
-        <mesh position={[5.25, 3.65, -0.8]} receiveShadow castShadow material={materials.concrete}>
-          <boxGeometry args={[7.5, 0.3, 9.4]} />
-        </mesh>
+        <WorldUVBox args={[7.5, 0.3, 9.4]} tileSize={2.4} uvOffset={[0.35, 0]} position={[5.25, 3.65, -0.8]} receiveShadow castShadow material={materials.concrete} />
         {/* Upper Floor Landing Bridge Slab: connects rear at Z = -3.8 (top at Y = 3.80) */}
-        <mesh position={[0.5, 3.65, -3.8]} receiveShadow castShadow material={materials.concrete}>
-          <boxGeometry args={[2.0, 0.3, 2.6]} />
-        </mesh>
+        <WorldUVBox args={[2.0, 0.3, 2.6]} tileSize={2.4} position={[0.5, 3.65, -3.8]} receiveShadow castShadow material={materials.concrete} />
 
         {/* Frameless Glass Guardrail around the 2nd Floor Stairwell Opening */}
         {/* West void edge guardrail */}
@@ -522,15 +582,13 @@ export function VillaModel({
         <mesh position={[1.5, 4.8, 0.5]} material={materials.bronzeFrame}>
           <boxGeometry args={[0.05, 0.04, 6.0]} />
         </mesh>
-        {/* Guardrail returns around the upper landing opening (leaving clear central threshold for stairs arrival) */}
-        {/* West return guardrail */}
+        {/* Guardrail returns around the upper landing opening */}
         <mesh position={[-0.3, 4.3, -2.5]} material={materials.glass}>
           <boxGeometry args={[0.4, 1.0, 0.03]} />
         </mesh>
         <mesh position={[-0.3, 4.8, -2.5]} material={materials.bronzeFrame}>
           <boxGeometry args={[0.4, 0.04, 0.05]} />
         </mesh>
-        {/* East return guardrail */}
         <mesh position={[1.3, 4.3, -2.5]} material={materials.glass}>
           <boxGeometry args={[0.4, 1.0, 0.03]} />
         </mesh>
@@ -539,20 +597,12 @@ export function VillaModel({
         </mesh>
 
         {/* Continuous Solid Roof Slab Overhang with central skylight aperture */}
-        <mesh position={[-4.8, 7.15, -0.4]} receiveShadow castShadow material={materials.concrete}>
-          <boxGeometry args={[9.4, 0.3, 10.4]} />
-        </mesh>
-        <mesh position={[5.0, 7.15, -0.4]} receiveShadow castShadow material={materials.concrete}>
-          <boxGeometry args={[9.0, 0.3, 10.4]} />
-        </mesh>
-        <mesh position={[0.5, 7.15, -4.5]} receiveShadow castShadow material={materials.concrete}>
-          <boxGeometry args={[2.2, 0.3, 2.2]} />
-        </mesh>
-        <mesh position={[0.5, 7.15, 3.7]} receiveShadow castShadow material={materials.concrete}>
-          <boxGeometry args={[2.2, 0.3, 2.2]} />
-        </mesh>
+        <WorldUVBox args={[9.4, 0.3, 10.4]} tileSize={2.4} position={[-4.8, 7.15, -0.4]} receiveShadow castShadow material={materials.concrete} />
+        <WorldUVBox args={[9.0, 0.3, 10.4]} tileSize={2.4} uvOffset={[0.4, 0]} position={[5.0, 7.15, -0.4]} receiveShadow castShadow material={materials.concrete} />
+        <WorldUVBox args={[2.2, 0.3, 2.2]} tileSize={2.4} position={[0.5, 7.15, -4.5]} receiveShadow castShadow material={materials.concrete} />
+        <WorldUVBox args={[2.2, 0.3, 2.2]} tileSize={2.4} position={[0.5, 7.15, 3.7]} receiveShadow castShadow material={materials.concrete} />
 
-        {/* Structural Pilotis / Columns (Grid of 10 architectural columns) */}
+        {/* Structural Pilotis / Columns (Grid of 10 architectural columns with 1:1 world-UV density) */}
         {[
           [-8.6, -4.8],
           [-4.6, -4.8],
@@ -565,40 +615,29 @@ export function VillaModel({
           [4.8, 3.3],
           [8.6, 3.3],
         ].map(([x, z], idx) => (
-          <mesh
+          <WorldUVBox
             key={`col-${idx}`}
+            args={[0.38, 6.7, 0.38]}
+            tileSize={2.4}
+            uvOffset={[idx * 0.27, (idx % 3) * 0.19]}
             position={[x, 3.65, z]}
             receiveShadow
             castShadow
             material={materials.concrete}
-          >
-            <boxGeometry args={[0.38, 6.7, 0.38]} />
-          </mesh>
+          />
         ))}
 
-        {/* Structural Rear Concrete Shear Walls */}
-        <mesh position={[-4.8, 3.65, -5.3]} receiveShadow castShadow material={materials.concrete}>
-          <boxGeometry args={[8.8, 6.7, 0.3]} />
-        </mesh>
-        <mesh position={[5.0, 3.65, -5.3]} receiveShadow castShadow material={materials.concrete}>
-          <boxGeometry args={[8.4, 6.7, 0.3]} />
-        </mesh>
-        <mesh position={[0.5, 3.65, -5.3]} receiveShadow castShadow material={materials.concrete}>
-          <boxGeometry args={[2.0, 6.7, 0.3]} />
-        </mesh>
+        {/* Structural Rear Concrete Shear Walls (World-UV) */}
+        <WorldUVBox args={[8.8, 6.7, 0.3]} tileSize={2.4} position={[-4.8, 3.65, -5.3]} receiveShadow castShadow material={materials.concrete} />
+        <WorldUVBox args={[8.4, 6.7, 0.3]} tileSize={2.4} uvOffset={[0.33, 0]} position={[5.0, 3.65, -5.3]} receiveShadow castShadow material={materials.concrete} />
+        <WorldUVBox args={[2.0, 6.7, 0.3]} tileSize={2.4} uvOffset={[0.66, 0]} position={[0.5, 3.65, -5.3]} receiveShadow castShadow material={materials.concrete} />
 
-        {/* West Side Shear Wall (Solid brutalist concrete flank) */}
-        <mesh position={[-9.0, 3.65, -0.8]} receiveShadow castShadow material={materials.concrete}>
-          <boxGeometry args={[0.3, 6.7, 9.4]} />
-        </mesh>
+        {/* West Side Shear Wall (Solid brutalist concrete flank, World-UV) */}
+        <WorldUVBox args={[0.3, 6.7, 9.4]} tileSize={2.4} position={[-9.0, 3.65, -0.8]} receiveShadow castShadow material={materials.concrete} />
 
-        {/* East Side Wall with Vertical Slot Openings */}
-        <mesh position={[9.0, 3.65, -2.5]} receiveShadow castShadow material={materials.concrete}>
-          <boxGeometry args={[0.3, 6.7, 5.6]} />
-        </mesh>
-        <mesh position={[9.0, 3.65, 2.4]} receiveShadow castShadow material={materials.concrete}>
-          <boxGeometry args={[0.3, 6.7, 2.2]} />
-        </mesh>
+        {/* East Side Wall with Vertical Slot Openings (World-UV) */}
+        <WorldUVBox args={[0.3, 6.7, 5.6]} tileSize={2.4} position={[9.0, 3.65, -2.5]} receiveShadow castShadow material={materials.concrete} />
+        <WorldUVBox args={[0.3, 6.7, 2.2]} tileSize={2.4} uvOffset={[0.4, 0]} position={[9.0, 3.65, 2.4]} receiveShadow castShadow material={materials.concrete} />
       </group>
 
       {/* ================================================================= */}
@@ -606,30 +645,32 @@ export function VillaModel({
       {/* OPEN LIVING ROOM GLASS & REDUCED BRISE-SOLEIL TIMBER LOUVERS     */}
       {/* ================================================================= */}
       <group ref={facadeGroupRef}>
-        {/* Left Upper Bay: Master Suite Cedar Brise-Soleil (8 vertical fins) */}
+        {/* Left Upper Bay: Master Suite Cedar Brise-Soleil (8 vertical fins, World-UV grain) */}
         {Array.from({ length: 8 }).map((_, i) => (
-          <mesh
+          <WorldUVBox
             key={`louver-left-${i}`}
+            args={[0.06, 3.1, 0.18]}
+            tileSize={1.4}
+            uvOffset={[i * 0.19, 0.1]}
             position={[-8.6 + i * 0.42, 5.4, 3.75]}
             receiveShadow
             castShadow
             material={materials.timberLouver}
-          >
-            <boxGeometry args={[0.06, 3.1, 0.18]} />
-          </mesh>
+          />
         ))}
 
-        {/* Far-Right Bay: Study Corner Cedar Brise-Soleil (6 vertical fins) */}
+        {/* Far-Right Bay: Study Corner Cedar Brise-Soleil (6 vertical fins, World-UV grain) */}
         {Array.from({ length: 6 }).map((_, i) => (
-          <mesh
+          <WorldUVBox
             key={`louver-right-${i}`}
+            args={[0.06, 3.1, 0.18]}
+            tileSize={1.4}
+            uvOffset={[i * 0.23, 0.25]}
             position={[6.4 + i * 0.42, 5.4, 3.75]}
             receiveShadow
             castShadow
             material={materials.timberLouver}
-          >
-            <boxGeometry args={[0.06, 3.1, 0.18]} />
-          </mesh>
+          />
         ))}
 
         {/* OPEN BOTTOM-LEFT LIVING ROOM: Floor-to-Ceiling Clear Glass Curtain with Bronze Mullions */}
@@ -680,135 +721,609 @@ export function VillaModel({
       {/* 4. FRONT CUTAWAY WALL (HIDES CLEANLY WITH NO NEGATIVE Y DRIFT)   */}
       {/* ================================================================= */}
       <group ref={cutawayWallGroupRef}>
-        <mesh position={[-4.6, 4.2, 3.5]} receiveShadow castShadow material={materials.concrete}>
-          <boxGeometry args={[8.4, 0.8, 0.2]} />
-        </mesh>
+        <WorldUVBox
+          args={[8.4, 0.8, 0.2]}
+          tileSize={2.4}
+          position={[-4.6, 4.2, 3.5]}
+          receiveShadow
+          castShadow
+          material={materials.concrete}
+        />
       </group>
 
       {/* ================================================================= */}
       {/* 5. FURNISHED INTERIOR ROOMS (ZERO FLOATING FURNITURE)             */}
       {/* ================================================================= */}
       <group ref={interiorGroupRef}>
+        {/* --- INTERIOR ARCHITECTURAL PLASTER LININGS & SHADOW-GAP REVEALS --- */}
+        {/* Living Pavilion (West & Rear Ground Floor Walls, Y = 0.30 to 3.50) */}
+        <ArchitecturalWallPanel
+          floorCenter={[-8.85, 0.30, -0.8]}
+          height={3.20}
+          length={8.6}
+          axis="z"
+          inwardDir={1}
+          plasterMaterial={materials.interiorPlaster}
+          revealMaterial={materials.shadowReveal}
+          trimMaterial={materials.bronzeFrame}
+          uvOffset={[0.1, 0]}
+        />
+        <ArchitecturalWallPanel
+          floorCenter={[-4.6, 0.30, -5.15]}
+          height={3.20}
+          length={8.1}
+          axis="x"
+          inwardDir={1}
+          plasterMaterial={materials.interiorPlaster}
+          revealMaterial={materials.shadowReveal}
+          trimMaterial={materials.bronzeFrame}
+          uvOffset={[0.35, 0.1]}
+        />
+
+        {/* Kitchen & Dining (Rear & East Ground Floor Walls, Y = 0.30 to 3.50) */}
+        <ArchitecturalWallPanel
+          floorCenter={[5.1, 0.30, -5.15]}
+          height={3.20}
+          length={7.3}
+          axis="x"
+          inwardDir={1}
+          plasterMaterial={materials.interiorPlaster}
+          revealMaterial={materials.shadowReveal}
+          trimMaterial={materials.bronzeFrame}
+          uvOffset={[0.6, 0.2]}
+        />
+        <ArchitecturalWallPanel
+          floorCenter={[8.85, 0.30, -2.5]}
+          height={3.20}
+          length={5.0}
+          axis="z"
+          inwardDir={-1}
+          plasterMaterial={materials.interiorPlaster}
+          revealMaterial={materials.shadowReveal}
+          trimMaterial={materials.bronzeFrame}
+          uvOffset={[0.2, 0.15]}
+        />
+        <ArchitecturalWallPanel
+          floorCenter={[8.85, 0.30, 2.35]}
+          height={3.20}
+          length={1.8}
+          axis="z"
+          inwardDir={-1}
+          plasterMaterial={materials.interiorPlaster}
+          revealMaterial={materials.shadowReveal}
+          trimMaterial={materials.bronzeFrame}
+          uvOffset={[0.5, 0.05]}
+        />
+
+        {/* Master Suite (West & Rear Upper Floor Walls, Y = 3.80 to 7.00) */}
+        <ArchitecturalWallPanel
+          floorCenter={[-8.85, 3.80, -0.8]}
+          height={3.20}
+          length={8.6}
+          axis="z"
+          inwardDir={1}
+          plasterMaterial={materials.interiorPlaster}
+          revealMaterial={materials.shadowReveal}
+          trimMaterial={materials.bronzeFrame}
+          uvOffset={[0.15, 0.3]}
+        />
+        <ArchitecturalWallPanel
+          floorCenter={[-4.6, 3.80, -5.15]}
+          height={3.20}
+          length={8.1}
+          axis="x"
+          inwardDir={1}
+          plasterMaterial={materials.interiorPlaster}
+          revealMaterial={materials.shadowReveal}
+          trimMaterial={materials.bronzeFrame}
+          uvOffset={[0.45, 0.2]}
+        />
+
+        {/* Upper Study (Rear & East Upper Floor Walls, Y = 3.80 to 7.00) */}
+        <ArchitecturalWallPanel
+          floorCenter={[5.1, 3.80, -5.15]}
+          height={3.20}
+          length={7.3}
+          axis="x"
+          inwardDir={1}
+          plasterMaterial={materials.interiorPlaster}
+          revealMaterial={materials.shadowReveal}
+          trimMaterial={materials.bronzeFrame}
+          uvOffset={[0.7, 0.1]}
+        />
+        <ArchitecturalWallPanel
+          floorCenter={[8.85, 3.80, -2.5]}
+          height={3.20}
+          length={5.0}
+          axis="z"
+          inwardDir={-1}
+          plasterMaterial={materials.interiorPlaster}
+          revealMaterial={materials.shadowReveal}
+          trimMaterial={materials.bronzeFrame}
+          uvOffset={[0.25, 0.4]}
+        />
+        <ArchitecturalWallPanel
+          floorCenter={[8.85, 3.80, 2.35]}
+          height={3.20}
+          length={1.8}
+          axis="z"
+          inwardDir={-1}
+          plasterMaterial={materials.interiorPlaster}
+          revealMaterial={materials.shadowReveal}
+          trimMaterial={materials.bronzeFrame}
+          uvOffset={[0.55, 0.15]}
+        />
         {/* --- ROOM A: DOUBLE-HEIGHT LIVING ROOM (WEST GROUND, FLOOR Y = 0.30) --- */}
         <group position={[-4.8, 0.30, 0.2]}>
           {/* Textured Wool Area Rug resting flush on floor Y = 0.30 */}
-          <mesh position={[0, 0.01, 0.4]} receiveShadow material={materials.linenFabric}>
-            <boxGeometry args={[4.6, 0.02, 3.4]} />
-          </mesh>
+          <RoundedBox
+            args={[4.6, 0.02, 3.4]}
+            radius={0.008}
+            smoothness={2}
+            position={[0, 0.01, 0.4]}
+            receiveShadow
+            material={materials.linenFabric}
+          />
 
-          {/* Modular Sectional Sofa resting flush at Y = 0.02 */}
+          {/* Sculpted Modular L-Sectional Sofa resting flush on rug (Y = 0.02) */}
           <group position={[-0.2, 0.02, 0.0]}>
-            <mesh position={[0, 0.22, 0]} receiveShadow castShadow material={materials.linenFabric}>
-              <boxGeometry args={[3.4, 0.44, 1.1]} />
-            </mesh>
-            <mesh position={[-1.25, 0.22, 0.9]} receiveShadow castShadow material={materials.linenFabric}>
-              <boxGeometry args={[0.9, 0.44, 1.4]} />
-            </mesh>
-            <mesh position={[0, 0.58, -0.42]} receiveShadow castShadow material={materials.linenFabric}>
-              <boxGeometry args={[3.4, 0.4, 0.26]} />
-            </mesh>
-            <mesh position={[-0.4, 0.52, -0.18]} castShadow material={materials.linenCharcoal}>
-              <boxGeometry args={[0.55, 0.35, 0.18]} />
-            </mesh>
-            <mesh position={[0.7, 0.52, -0.18]} castShadow material={materials.linenCharcoal}>
-              <boxGeometry args={[0.55, 0.35, 0.18]} />
-            </mesh>
-          </group>
-
-          {/* Low Coffee Table resting flush at Y = 0.02 */}
-          <mesh position={[0, 0.15, 1.2]} receiveShadow castShadow material={materials.concreteDark}>
-            <boxGeometry args={[2.0, 0.24, 0.9]} />
-          </mesh>
-          <mesh position={[0.3, 0.29, 1.2]} castShadow material={materials.artworkCanvas}>
-            <boxGeometry args={[0.32, 0.04, 0.24]} />
-          </mesh>
-          <mesh position={[-0.4, 0.31, 1.2]} castShadow material={materials.darkSteel}>
-            <cylinderGeometry args={[0.08, 0.06, 0.08, 16]} />
-          </mesh>
-
-          {/* Basalt Fireplace Hearth flush with floor */}
-          <mesh position={[-3.8, 1.0, -0.2]} receiveShadow castShadow material={materials.concreteDark}>
-            <boxGeometry args={[0.4, 2.0, 3.2]} />
-          </mesh>
-          <mesh position={[-3.55, 0.6, -0.2]} material={materials.warmGlow}>
-            <boxGeometry args={[0.06, 0.14, 1.8]} />
-          </mesh>
-
-          {/* Recessed Wall Book Shelving */}
-          <group position={[-3.8, 2.6, -2.6]}>
-            {[0, 0.8, 1.6].map((y, i) => (
-              <mesh key={`liv-shelf-${i}`} position={[0.1, y, 0]} material={materials.oakInterior}>
-                <boxGeometry args={[0.28, 0.04, 2.4]} />
+            {/* Recessed anodized legs */}
+            {[
+              [-1.58, -0.44],
+              [1.58, -0.44],
+              [1.58, 0.44],
+              [-1.58, 1.52],
+              [-0.88, 1.52],
+            ].map(([lx, lz], idx) => (
+              <mesh
+                key={`sofa-leg-${idx}`}
+                position={[lx, 0.05, lz]}
+                castShadow
+                material={materials.bronzeFrame}
+              >
+                <cylinderGeometry args={[0.02, 0.014, 0.1, 10]} />
               </mesh>
             ))}
-            <mesh position={[0.1, 0.95, -0.6]} castShadow material={materials.concrete}>
-              <cylinderGeometry args={[0.14, 0.18, 0.3, 16]} />
+
+            {/* Tailored upholstered base plinth */}
+            <RoundedBox
+              args={[3.4, 0.14, 1.04]}
+              radius={0.015}
+              smoothness={3}
+              position={[0, 0.17, 0]}
+              receiveShadow
+              castShadow
+              material={materials.linenFabric}
+            />
+            <RoundedBox
+              args={[0.96, 0.14, 1.5]}
+              radius={0.015}
+              smoothness={3}
+              position={[-1.22, 0.17, 0.92]}
+              receiveShadow
+              castShadow
+              material={materials.linenFabric}
+            />
+
+            {/* Tailored Back Frame & Right Arm Frame */}
+            <RoundedBox
+              args={[3.4, 0.48, 0.18]}
+              radius={0.018}
+              smoothness={3}
+              position={[0, 0.46, -0.45]}
+              receiveShadow
+              castShadow
+              material={materials.linenFabric}
+            />
+            <mesh
+              geometry={organicGeos.sofaArmCushion}
+              position={[1.64, 0.41, 0.02]}
+              receiveShadow
+              castShadow
+              material={materials.linenFabric}
+            />
+
+            {/* Individual Plump Sculpted Seat Cushions & Chaise */}
+            {[0.0, 1.08].map((sx, idx) => (
+              <mesh
+                key={`sofa-seat-${idx}`}
+                geometry={organicGeos.sofaSeatCushion}
+                position={[sx, 0.34, 0.03]}
+                receiveShadow
+                castShadow
+                material={materials.linenFabric}
+              />
+            ))}
+            <mesh
+              geometry={organicGeos.sofaChaiseCushion}
+              position={[-1.21, 0.34, 0.91]}
+              receiveShadow
+              castShadow
+              material={materials.linenFabric}
+            />
+
+            {/* 3 Tilted Sculpted Backrest Cushions */}
+            {[-1.12, 0.0, 1.08].map((bx, idx) => (
+              <mesh
+                key={`sofa-back-${idx}`}
+                geometry={organicGeos.sofaBackCushion}
+                position={[bx, 0.58, -0.30]}
+                rotation={[-0.20, 0, 0]}
+                receiveShadow
+                castShadow
+                material={materials.linenFabric}
+              />
+            ))}
+
+            {/* Plump Pinched Throw Pillows & Cylindrical Bolster */}
+            <mesh
+              geometry={organicGeos.sofaThrowPillow}
+              position={[-1.36, 0.56, -0.16]}
+              rotation={[-0.45, 0.35, 0.12]}
+              castShadow
+              material={materials.linenCharcoal}
+            />
+            <mesh
+              geometry={organicGeos.sofaThrowPillow}
+              position={[1.34, 0.55, -0.14]}
+              rotation={[-0.42, -0.45, -0.1]}
+              castShadow
+              material={materials.linenCharcoal}
+            />
+            <mesh
+              geometry={organicGeos.sofaBolster}
+              position={[0.18, 0.49, -0.15]}
+              rotation={[0, 0.12, 0]}
+              castShadow
+              material={materials.linenCharcoal}
+            />
+          </group>
+
+          {/* Sculpted Pedestal Coffee Table resting flush at Y = 0.02 */}
+          <group position={[0, 0.02, 1.25]}>
+            <mesh position={[-0.55, 0.1, 0]} receiveShadow castShadow material={materials.concreteDark}>
+              <cylinderGeometry args={[0.26, 0.28, 0.2, 24]} />
             </mesh>
-            <mesh position={[0.1, 0.16, 0.2]} material={materials.darkSteel}>
-              <boxGeometry args={[0.16, 0.26, 0.7]} />
+            <mesh position={[0.55, 0.1, 0]} receiveShadow castShadow material={materials.concreteDark}>
+              <cylinderGeometry args={[0.26, 0.28, 0.2, 24]} />
             </mesh>
+            <RoundedBox
+              args={[2.04, 0.075, 0.92]}
+              radius={0.018}
+              smoothness={4}
+              position={[0, 0.235, 0]}
+              receiveShadow
+              castShadow
+              material={materials.concreteDark}
+            />
+            <BookStack
+              position={[0.38, 0.273, 0.06]}
+              rotationY={-0.18}
+              coverMatA={materials.linenCharcoal}
+              coverMatB={materials.walnutWood}
+              pagesMat={materials.artworkCanvas}
+            />
+            <CeramicBowl
+              position={[-0.12, 0.273, -0.08]}
+              radius={0.18}
+              height={0.095}
+              material={materials.limestonePlinth}
+            />
+            <VaseWithBranches
+              position={[-0.56, 0.273, 0.08]}
+              variant="bulbous"
+              scale={0.76}
+              vaseMaterial={materials.quartzIsland}
+              branchMaterial={materials.treeTrunk}
+              leafMaterial={materials.foliageDark}
+            />
+          </group>
+
+          {/* Basalt Fireplace Hearth flush with floor + Framed Architectural Art above */}
+          <RoundedBox
+            args={[0.4, 2.0, 3.2]}
+            radius={0.015}
+            smoothness={3}
+            position={[-3.8, 1.0, -0.2]}
+            receiveShadow
+            castShadow
+            material={materials.concreteDark}
+          />
+          <mesh position={[-3.55, 0.6, -0.2]}>
+            <boxGeometry args={[0.06, 0.14, 1.8]} />
+            <meshStandardMaterial
+              color="#FFF4DC"
+              emissive="#FFD699"
+              emissiveIntensity={1.65 * duskGlowBoost}
+              toneMapped={false}
+              roughness={0.2}
+            />
+          </mesh>
+          <pointLight
+            color="#FFC885"
+            intensity={0.9 * duskGlowBoost}
+            distance={6}
+            decay={2}
+            position={[-3.25, 0.68, -0.2]}
+          />
+          <FramedCanvasArt
+            position={[-3.58, 2.65, -0.2]}
+            rotation={[0, Math.PI / 2, 0]}
+            size={[1.65, 1.2]}
+            variant="terracotta"
+            frameMaterial={materials.bronzeFrame}
+          />
+
+          {/* Recessed Wall Book Shelving with varied book rows & Lathe ceramic vessels */}
+          <group position={[-3.8, 2.6, -2.8]}>
+            {[0, 0.8, 1.6].map((y, i) => (
+              <RoundedBox
+                key={`liv-shelf-${i}`}
+                args={[0.28, 0.04, 2.4]}
+                radius={0.008}
+                smoothness={2}
+                position={[0.1, y, 0]}
+                material={materials.oakInterior}
+              />
+            ))}
+            <VaseWithBranches
+              position={[0.1, 0.82, -0.65]}
+              variant="amphora"
+              scale={0.78}
+              withBranches={false}
+              vaseMaterial={materials.limestonePlinth}
+            />
+            <CeramicBowl
+              position={[0.1, 1.62, 0.45]}
+              radius={0.14}
+              height={0.08}
+              material={materials.concreteDark}
+            />
+            <ShelfBookRow
+              position={[0.1, 0.02, 0.2]}
+              rotationY={Math.PI / 2}
+              matDark={materials.linenCharcoal}
+              matLight={materials.artworkCanvas}
+              matWood={materials.walnutWood}
+            />
           </group>
         </group>
 
         {/* --- ROOM B: KITCHEN & DINING PAVILION (EAST GROUND, FLOOR Y = 0.30) --- */}
         <group position={[4.6, 0.30, 0.2]}>
           <group position={[0, 0, 0]}>
-            <mesh position={[0, 0.46, 0]} receiveShadow castShadow material={materials.quartzIsland}>
-              <boxGeometry args={[3.8, 0.92, 1.2]} />
-            </mesh>
+            <RoundedBox
+              args={[3.8, 0.92, 1.2]}
+              radius={0.015}
+              smoothness={4}
+              position={[0, 0.46, 0]}
+              receiveShadow
+              castShadow
+              material={materials.quartzIsland}
+            />
             <mesh position={[0, 0.05, 0]} material={materials.darkSteel}>
               <boxGeometry args={[3.6, 0.1, 1.0]} />
             </mesh>
-            <mesh position={[-0.8, 0.94, 0]} castShadow material={materials.oakInterior}>
-              <boxGeometry args={[0.45, 0.03, 0.3]} />
-            </mesh>
-            <mesh position={[0.6, 0.98, 0.1]} castShadow material={materials.concrete}>
-              <cylinderGeometry args={[0.16, 0.1, 0.12, 16]} />
-            </mesh>
+            <RoundedBox
+              args={[0.45, 0.03, 0.3]}
+              radius={0.008}
+              smoothness={2}
+              position={[-0.8, 0.935, 0]}
+              castShadow
+              material={materials.walnutWood}
+            />
+            <CeramicBowl
+              position={[0.58, 0.92, 0.12]}
+              radius={0.18}
+              height={0.095}
+              material={materials.concrete}
+            />
+            <VaseWithBranches
+              position={[-1.25, 0.92, -0.15]}
+              variant="fluted"
+              scale={0.84}
+              vaseMaterial={materials.limestonePlinth}
+              branchMaterial={materials.treeTrunk}
+              leafMaterial={materials.foliageLight}
+            />
+
+            {/* 3 Ergonomic Counter Bar Stools with Contoured Saddle Oak Seats */}
             {[-1.1, 0, 1.1].map((x, i) => (
               <group key={`stool-${i}`} position={[x, 0, 0.85]}>
-                <mesh position={[0, 0.32, 0]} castShadow material={materials.darkSteel}>
-                  <cylinderGeometry args={[0.02, 0.02, 0.64, 8]} />
+                {[
+                  [-0.14, -0.14, 0.08, -0.08],
+                  [0.14, -0.14, 0.08, 0.08],
+                  [-0.14, 0.14, -0.08, -0.08],
+                  [0.14, 0.14, -0.08, 0.08],
+                ].map(([lx, lz, rx, rz], lIdx) => (
+                  <mesh
+                    key={`stool-leg-${lIdx}`}
+                    position={[lx, 0.32, lz]}
+                    rotation={[rx, 0, rz]}
+                    castShadow
+                    material={materials.darkSteel}
+                  >
+                    <cylinderGeometry args={[0.012, 0.009, 0.65, 8]} />
+                  </mesh>
+                ))}
+                {/* Circular steel footrest ring */}
+                <mesh
+                  position={[0, 0.24, 0]}
+                  rotation={[Math.PI / 2, 0, 0]}
+                  material={materials.darkSteel}
+                >
+                  <torusGeometry args={[0.16, 0.009, 8, 24]} />
                 </mesh>
-                <mesh position={[0, 0.66, 0]} castShadow material={materials.oakInterior}>
-                  <cylinderGeometry args={[0.22, 0.22, 0.05, 16]} />
-                </mesh>
+                {/* Contoured LatheGeometry oak saddle seat */}
+                <mesh
+                  geometry={organicGeos.barStoolSeat}
+                  position={[0, 0.635, 0]}
+                  castShadow
+                  receiveShadow
+                  material={materials.oakInterior}
+                />
               </group>
             ))}
           </group>
 
+          {/* Dining Table & 6 Ergonomic Curved Dining Chairs */}
           <group position={[0, 0, -3.0]}>
-            <mesh position={[0, 0.72, 0]} receiveShadow castShadow material={materials.oakInterior}>
-              <boxGeometry args={[3.2, 0.06, 1.1]} />
-            </mesh>
-            <mesh position={[-1.3, 0.35, 0]} castShadow material={materials.darkSteel}>
-              <boxGeometry args={[0.08, 0.7, 0.8]} />
-            </mesh>
-            <mesh position={[1.3, 0.35, 0]} castShadow material={materials.darkSteel}>
-              <boxGeometry args={[0.08, 0.7, 0.8]} />
-            </mesh>
+            <RoundedBox
+              args={[3.2, 0.06, 1.1]}
+              radius={0.015}
+              smoothness={4}
+              position={[0, 0.72, 0]}
+              receiveShadow
+              castShadow
+              material={materials.oakInterior}
+            />
+            <RoundedBox
+              args={[0.08, 0.7, 0.8]}
+              radius={0.01}
+              smoothness={2}
+              position={[-1.3, 0.35, 0]}
+              castShadow
+              material={materials.darkSteel}
+            />
+            <RoundedBox
+              args={[0.08, 0.7, 0.8]}
+              radius={0.01}
+              smoothness={2}
+              position={[1.3, 0.35, 0]}
+              castShadow
+              material={materials.darkSteel}
+            />
+            {/* Dining Table Centerpiece */}
+            <CeramicBowl
+              position={[-0.25, 0.75, 0.02]}
+              radius={0.19}
+              height={0.09}
+              material={materials.concreteDark}
+            />
+            <VaseWithBranches
+              position={[0.25, 0.75, -0.04]}
+              variant="amphora"
+              scale={0.75}
+              vaseMaterial={materials.limestonePlinth}
+              branchMaterial={materials.treeTrunk}
+              leafMaterial={materials.foliageDark}
+            />
+
             {[-1.0, 0, 1.0].map((x, i) => (
               <React.Fragment key={`chair-set-${i}`}>
-                <mesh position={[x, 0.44, 0.7]} castShadow material={materials.linenCharcoal}>
-                  <boxGeometry args={[0.48, 0.06, 0.44]} />
-                </mesh>
-                <mesh position={[x, 0.65, 0.9]} castShadow material={materials.darkSteel}>
-                  <boxGeometry args={[0.48, 0.38, 0.04]} />
-                </mesh>
-                <mesh position={[x, 0.44, -0.7]} castShadow material={materials.linenCharcoal}>
-                  <boxGeometry args={[0.48, 0.06, 0.44]} />
-                </mesh>
-                <mesh position={[x, 0.65, -0.9]} castShadow material={materials.darkSteel}>
-                  <boxGeometry args={[0.48, 0.38, 0.04]} />
-                </mesh>
+                {/* Front Row Chair (facing -Z toward table) */}
+                <group position={[x, 0, 0.72]}>
+                  {[
+                    [-0.19, -0.18, 0.05, 0],
+                    [0.19, -0.18, 0.05, 0],
+                    [-0.19, 0.18, -0.06, 0],
+                    [0.19, 0.18, -0.06, 0],
+                  ].map(([lx, lz, rx, rz], lIdx) => (
+                    <mesh
+                      key={`dc-f-leg-${lIdx}`}
+                      position={[lx, 0.22, lz]}
+                      rotation={[rx, 0, rz]}
+                      castShadow
+                      material={materials.darkSteel}
+                    >
+                      <cylinderGeometry args={[0.012, 0.009, 0.45, 8]} />
+                    </mesh>
+                  ))}
+                  {/* Rear spine uprights */}
+                  <mesh position={[-0.18, 0.56, 0.19]} rotation={[-0.08, 0, 0]} castShadow material={materials.darkSteel}>
+                    <cylinderGeometry args={[0.011, 0.011, 0.28, 8]} />
+                  </mesh>
+                  <mesh position={[0.18, 0.56, 0.19]} rotation={[-0.08, 0, 0]} castShadow material={materials.darkSteel}>
+                    <cylinderGeometry args={[0.011, 0.011, 0.28, 8]} />
+                  </mesh>
+                  <mesh
+                    geometry={organicGeos.diningSeat}
+                    position={[0, 0.44, 0]}
+                    castShadow
+                    receiveShadow
+                    material={materials.linenCharcoal}
+                  />
+                  <mesh
+                    geometry={organicGeos.diningBackrest}
+                    position={[0, 0.67, 0.20]}
+                    rotation={[-0.12, 0, 0]}
+                    castShadow
+                    receiveShadow
+                    material={materials.walnutWood}
+                  />
+                </group>
+
+                {/* Back Row Chair (facing +Z toward table) */}
+                <group position={[x, 0, -0.72]} rotation={[0, Math.PI, 0]}>
+                  {[
+                    [-0.19, -0.18, 0.05, 0],
+                    [0.19, -0.18, 0.05, 0],
+                    [-0.19, 0.18, -0.06, 0],
+                    [0.19, 0.18, -0.06, 0],
+                  ].map(([lx, lz, rx, rz], lIdx) => (
+                    <mesh
+                      key={`dc-b-leg-${lIdx}`}
+                      position={[lx, 0.22, lz]}
+                      rotation={[rx, 0, rz]}
+                      castShadow
+                      material={materials.darkSteel}
+                    >
+                      <cylinderGeometry args={[0.012, 0.009, 0.45, 8]} />
+                    </mesh>
+                  ))}
+                  <mesh position={[-0.18, 0.56, 0.19]} rotation={[-0.08, 0, 0]} castShadow material={materials.darkSteel}>
+                    <cylinderGeometry args={[0.011, 0.011, 0.28, 8]} />
+                  </mesh>
+                  <mesh position={[0.18, 0.56, 0.19]} rotation={[-0.08, 0, 0]} castShadow material={materials.darkSteel}>
+                    <cylinderGeometry args={[0.011, 0.011, 0.28, 8]} />
+                  </mesh>
+                  <mesh
+                    geometry={organicGeos.diningSeat}
+                    position={[0, 0.44, 0]}
+                    castShadow
+                    receiveShadow
+                    material={materials.linenCharcoal}
+                  />
+                  <mesh
+                    geometry={organicGeos.diningBackrest}
+                    position={[0, 0.67, 0.20]}
+                    rotation={[-0.12, 0, 0]}
+                    castShadow
+                    receiveShadow
+                    material={materials.walnutWood}
+                  />
+                </group>
               </React.Fragment>
             ))}
+            {/* Suspended Linear Pendant Light + Warm RectArea & Point Light */}
             <mesh position={[0, 2.2, 0]} material={materials.bronzeFrame}>
               <boxGeometry args={[2.8, 0.04, 0.04]} />
             </mesh>
-            <mesh position={[0, 2.18, 0]} material={materials.warmGlow}>
+            <mesh position={[0, 2.18, 0]}>
               <boxGeometry args={[2.6, 0.02, 0.02]} />
+              <meshStandardMaterial
+                color="#FFF4DC"
+                emissive="#FFD699"
+                emissiveIntensity={1.65 * duskGlowBoost}
+                toneMapped={false}
+                roughness={0.2}
+              />
             </mesh>
+            <rectAreaLight
+              color="#FFE3B8"
+              intensity={4.5 * duskGlowBoost}
+              width={2.6}
+              height={0.18}
+              position={[0, 2.14, 0]}
+              rotation={[-Math.PI / 2, 0, 0]}
+            />
+            <pointLight
+              color="#FFD9A3"
+              intensity={1.1 * duskGlowBoost}
+              distance={7}
+              decay={2}
+              position={[0, 2.0, 1.2]}
+            />
           </group>
         </group>
 
@@ -856,21 +1371,22 @@ export function VillaModel({
 
           return (
             <group position={[0.5, 0, 0]}>
-              {/* 14 Evenly Spaced Solid Oak Treads */}
+              {/* 14 Evenly Spaced Micro-Beveled Solid Oak Treads */}
               {Array.from({ length: numTreads }).map((_, i) => {
                 const stepTopY = groundSlabTopY + (i + 1) * risePerTread;
                 const stepCenterY = stepTopY - treadThickness / 2;
                 const stepZ = startZ - i * (totalRunZ / (numTreads - 1));
                 return (
-                  <mesh
+                  <RoundedBox
                     key={`tread-step-${i}`}
+                    args={[treadWidth, treadThickness, treadDepth]}
+                    radius={0.01}
+                    smoothness={3}
                     position={[0, stepCenterY, stepZ]}
                     receiveShadow
                     castShadow
                     material={materials.oakInterior}
-                  >
-                    <boxGeometry args={[treadWidth, treadThickness, treadDepth]} />
-                  </mesh>
+                  />
                 );
               })}
 
@@ -917,41 +1433,179 @@ export function VillaModel({
 
         {/* --- ROOM D: UPPER MASTER SUITE (WEST UPPER, FLOOR Y = 3.80) --- */}
         <group position={[-4.8, 3.80, -0.5]}>
-          <mesh position={[0, 0.18, 0]} receiveShadow castShadow material={materials.oakInterior}>
-            <boxGeometry args={[2.8, 0.36, 2.4]} />
-          </mesh>
-          <mesh position={[0, 0.42, 0.1]} receiveShadow castShadow material={materials.linenFabric}>
-            <boxGeometry args={[2.2, 0.28, 2.1]} />
-          </mesh>
-          <mesh position={[-0.55, 0.62, -0.75]} castShadow material={materials.linenFabric}>
-            <boxGeometry args={[0.7, 0.16, 0.4]} />
-          </mesh>
-          <mesh position={[0.55, 0.62, -0.75]} castShadow material={materials.linenFabric}>
-            <boxGeometry args={[0.7, 0.16, 0.4]} />
-          </mesh>
+          {/* Platform Frame & Mattress */}
+          <RoundedBox
+            args={[2.8, 0.36, 2.4]}
+            radius={0.018}
+            smoothness={4}
+            position={[0, 0.18, 0]}
+            receiveShadow
+            castShadow
+            material={materials.walnutWood}
+          />
+          <RoundedBox
+            args={[2.22, 0.28, 2.12]}
+            radius={0.02}
+            smoothness={4}
+            position={[0, 0.42, 0.1]}
+            receiveShadow
+            castShadow
+            material={materials.linenFabric}
+          />
 
-          <mesh position={[0, 1.4, -1.18]} material={materials.oakInterior}>
-            <boxGeometry args={[3.8, 2.2, 0.08]} />
-          </mesh>
-          <mesh position={[0, 2.45, -1.12]} material={materials.warmGlow}>
-            <boxGeometry args={[3.6, 0.04, 0.04]} />
-          </mesh>
+          {/* Sculpted Draped Duvet overhanging mattress edges */}
+          <mesh
+            geometry={organicGeos.bedDuvet}
+            position={[0, 0.56, 0.28]}
+            receiveShadow
+            castShadow
+            material={materials.linenFabric}
+          />
 
+          {/* Folded Charcoal Throw Blanket draped across the foot of the bed */}
+          <mesh
+            geometry={organicGeos.bedThrowBlanket}
+            position={[0, 0.585, 0.80]}
+            receiveShadow
+            castShadow
+            material={materials.linenCharcoal}
+          />
+
+          {/* 4 Plump Pinched Pillows (2 back linen + 2 front charcoal accent) */}
+          <mesh
+            geometry={organicGeos.bedPillowBack}
+            position={[-0.55, 0.63, -0.76]}
+            rotation={[0.32, 0.04, 0]}
+            castShadow
+            receiveShadow
+            material={materials.linenFabric}
+          />
+          <mesh
+            geometry={organicGeos.bedPillowBack}
+            position={[0.55, 0.63, -0.76]}
+            rotation={[0.32, -0.04, 0]}
+            castShadow
+            receiveShadow
+            material={materials.linenFabric}
+          />
+          <mesh
+            geometry={organicGeos.bedPillowFront}
+            position={[-0.52, 0.62, -0.54]}
+            rotation={[0.48, 0.08, 0]}
+            castShadow
+            receiveShadow
+            material={materials.linenCharcoal}
+          />
+          <mesh
+            geometry={organicGeos.bedPillowFront}
+            position={[0.52, 0.62, -0.54]}
+            rotation={[0.48, -0.08, 0]}
+            castShadow
+            receiveShadow
+            material={materials.linenCharcoal}
+          />
+
+          {/* Architectural Vertical Fluted Walnut Feature Wall + Shadow-Gap Reveals & Cove Light */}
+          <group position={[0, 0, -1.20]}>
+            {/* Recessed Dark Shadow-Gap Skirting & Ceiling Reveal */}
+            <mesh position={[0, 0.02, 0.01]} material={materials.shadowReveal}>
+              <boxGeometry args={[4.4, 0.04, 0.04]} />
+            </mesh>
+            <mesh position={[0, 3.18, 0.01]} material={materials.shadowReveal}>
+              <boxGeometry args={[4.4, 0.04, 0.04]} />
+            </mesh>
+            {/* Dark Shadow Backing Board */}
+            <mesh position={[0, 1.60, 0]} receiveShadow material={materials.shadowReveal}>
+              <boxGeometry args={[4.4, 3.12, 0.028]} />
+            </mesh>
+            {/* 52 Vertical Fluted Walnut Veneer Slats with Tight Straight Wood Grain & Micro-Grooves */}
+            {Array.from({ length: 52 }).map((_, sIdx) => {
+              const sx = -2.14 + sIdx * 0.084;
+              return (
+                <WorldUVBox
+                  key={`headboard-slat-${sIdx}`}
+                  args={[0.056, 3.10, 0.032]}
+                  tileSize={1.4}
+                  uvOffset={[(sIdx % 7) * 0.14, (sIdx % 3) * 0.18]}
+                  position={[sx, 1.60, 0.024]}
+                  receiveShadow
+                  castShadow
+                  material={materials.walnutWood}
+                />
+              );
+            })}
+            {/* Top Anodized Bronze Trim & Recessed Linear Warm Wash Cove */}
+            <mesh position={[0, 3.155, 0.032]} material={materials.bronzeFrame}>
+              <boxGeometry args={[4.4, 0.014, 0.055]} />
+            </mesh>
+            <mesh position={[0, 3.115, 0.052]}>
+              <boxGeometry args={[4.2, 0.024, 0.024]} />
+              <meshStandardMaterial
+                color="#FFF4DC"
+                emissive="#FFD699"
+                emissiveIntensity={1.65 * duskGlowBoost}
+                toneMapped={false}
+                roughness={0.2}
+              />
+            </mesh>
+            <rectAreaLight
+              color="#FFDFB0"
+              intensity={3.0 * duskGlowBoost}
+              width={4.0}
+              height={0.14}
+              position={[0, 3.06, 0.12]}
+              rotation={[Math.PI / 3, 0, 0]}
+            />
+          </group>
+
+          {/* Nightstands with Lathe Ceramic Lamp Bases + Glowing Shades */}
           {[-1.6, 1.6].map((x, i) => (
             <group key={`nightstand-${i}`} position={[x, 0.32, -0.5]}>
-              <mesh receiveShadow material={materials.oakInterior}>
-                <boxGeometry args={[0.6, 0.06, 0.4]} />
+              <RoundedBox
+                args={[0.6, 0.06, 0.42]}
+                radius={0.01}
+                smoothness={3}
+                receiveShadow
+                castShadow
+                material={materials.walnutWood}
+              />
+              <mesh
+                geometry={organicGeos.lampBase}
+                position={[0, 0.03, 0]}
+                castShadow
+                material={materials.concreteDark}
+              />
+              <mesh position={[0, 0.25, 0]}>
+                <cylinderGeometry args={[0.09, 0.13, 0.22, 16]} />
+                <meshStandardMaterial
+                  color="#FFF4DC"
+                  emissive="#FFD699"
+                  emissiveIntensity={1.65 * duskGlowBoost}
+                  toneMapped={false}
+                  roughness={0.2}
+                />
               </mesh>
-              <mesh position={[0, 0.22, 0]} material={materials.warmGlow}>
-                <cylinderGeometry args={[0.08, 0.12, 0.25, 12]} />
-              </mesh>
+              <pointLight
+                color="#FFD9A0"
+                intensity={0.85 * duskGlowBoost}
+                distance={4.5}
+                decay={2}
+                position={[0, 0.36, 0.05]}
+              />
             </group>
           ))}
 
-          {/* Upper Balcony Planks */}
-          <mesh position={[0, -0.02, 3.4]} receiveShadow material={materials.timberLouver}>
-            <boxGeometry args={[7.8, 0.06, 1.8]} />
-          </mesh>
+          {/* Framed Sculptural Canvas Art on West Plaster Wall */}
+          <FramedCanvasArt
+            position={[-4.01, 1.85, 0.2]}
+            rotation={[0, Math.PI / 2, 0]}
+            size={[1.45, 1.05]}
+            variant="relief"
+            frameMaterial={materials.walnutWood}
+          />
+
+          {/* Upper Balcony Planks (World-UV grain) */}
+          <WorldUVBox args={[7.8, 0.06, 1.8]} tileSize={1.4} position={[0, -0.02, 3.4]} receiveShadow material={materials.timberLouver} />
           <mesh position={[0, 0.55, 4.2]} material={materials.glass}>
             <boxGeometry args={[7.8, 1.0, 0.04]} />
           </mesh>
@@ -959,86 +1613,166 @@ export function VillaModel({
 
         {/* --- ROOM E: UPPER-RIGHT ARCHITECTURAL STUDY / LOUNGE (EAST UPPER, FLOOR Y = 3.80) --- */}
         <group position={[4.6, 3.80, -0.8]}>
-          <mesh position={[0, 0.01, 0]} receiveShadow material={materials.oakInterior}>
-            <boxGeometry args={[7.6, 0.02, 8.0]} />
-          </mesh>
+          <WorldUVBox args={[7.6, 0.02, 8.0]} tileSize={1.4} position={[0, 0.01, 0]} receiveShadow material={materials.oakInterior} />
           <mesh position={[0, 0.02, 0.2]} receiveShadow material={materials.linenFabric}>
             <cylinderGeometry args={[1.8, 1.8, 0.015, 32]} />
           </mesh>
 
-          {/* Wall-Mounted Modular Oak Book Shelving against rear shear wall */}
+          {/* Wall-Mounted Modular Oak Book Shelving with varied book stacks & ceramics */}
           <group position={[0, 1.6, -3.6]}>
             {[0, 0.8, 1.6].map((y, i) => (
-              <mesh key={`study-shelf-${i}`} position={[0, y, 0]} material={materials.oakInterior}>
-                <boxGeometry args={[3.6, 0.04, 0.32]} />
-              </mesh>
+              <RoundedBox
+                key={`study-shelf-${i}`}
+                args={[3.6, 0.04, 0.32]}
+                radius={0.008}
+                smoothness={2}
+                position={[0, y, 0]}
+                material={materials.oakInterior}
+              />
             ))}
-            <mesh position={[-0.9, 0.18, 0]} material={materials.darkSteel}>
-              <boxGeometry args={[0.7, 0.3, 0.2]} />
-            </mesh>
-            <mesh position={[0.6, 0.18, 0]} material={materials.concreteDark}>
-              <boxGeometry args={[0.5, 0.3, 0.2]} />
-            </mesh>
-            <mesh position={[-0.2, 0.96, 0]} castShadow material={materials.limestonePlinth}>
-              <cylinderGeometry args={[0.1, 0.12, 0.24, 16]} />
-            </mesh>
+            <ShelfBookRow
+              position={[-0.75, 0.02, 0]}
+              matDark={materials.darkSteel}
+              matLight={materials.artworkCanvas}
+              matWood={materials.walnutWood}
+            />
+            <ShelfBookRow
+              position={[0.85, 0.02, 0]}
+              matDark={materials.linenCharcoal}
+              matLight={materials.limestonePlinth}
+              matWood={materials.oakInterior}
+            />
+            <VaseWithBranches
+              position={[-0.22, 0.82, 0]}
+              variant="amphora"
+              scale={0.78}
+              withBranches={false}
+              vaseMaterial={materials.limestonePlinth}
+            />
+            <VaseWithBranches
+              position={[0.72, 0.82, 0]}
+              variant="bulbous"
+              scale={0.68}
+              vaseMaterial={materials.concreteDark}
+              branchMaterial={materials.treeTrunk}
+              leafMaterial={materials.foliageDark}
+            />
+            <CeramicBowl
+              position={[-0.9, 1.62, 0]}
+              radius={0.14}
+              height={0.08}
+              material={materials.quartzIsland}
+            />
+            <ShelfBookRow
+              position={[0.45, 1.62, 0]}
+              matDark={materials.linenCharcoal}
+              matLight={materials.artworkCanvas}
+              matWood={materials.walnutWood}
+            />
           </group>
 
-          {/* Modernist Lounge Chair: LEGS REST FLUSH ON RUG (Y = 0.02) */}
+          {/* Sculpted Modernist Lounge Chair: LEGS REST FLUSH ON RUG (Y = 0.02) */}
           <group position={[-0.8, 0.02, 0.4]} rotation={[0, 0.35, 0]}>
             {[-0.35, 0.35].map((x, ix) =>
               [-0.35, 0.35].map((z, iz) => (
                 <mesh key={`chair-leg-${ix}-${iz}`} position={[x, 0.14, z]} castShadow material={materials.bronzeFrame}>
-                  <cylinderGeometry args={[0.018, 0.015, 0.28, 8]} />
+                  <cylinderGeometry args={[0.018, 0.012, 0.28, 10]} />
                 </mesh>
               ))
             )}
-            <mesh position={[0, 0.28, 0]} castShadow material={materials.bronzeFrame}>
-              <boxGeometry args={[0.82, 0.04, 0.82]} />
-            </mesh>
-            <mesh position={[0, 0.36, 0]} receiveShadow castShadow material={materials.linenFabric}>
-              <boxGeometry args={[0.78, 0.14, 0.78]} />
-            </mesh>
-            <mesh position={[0, 0.72, -0.32]} rotation={[-0.2, 0, 0]} castShadow material={materials.linenFabric}>
-              <boxGeometry args={[0.76, 0.52, 0.12]} />
-            </mesh>
+            <RoundedBox
+              args={[0.8, 0.036, 0.78]}
+              radius={0.01}
+              smoothness={3}
+              position={[0, 0.28, 0]}
+              castShadow
+              material={materials.bronzeFrame}
+            />
+            {/* Sculpted Crowned Seat Cushion */}
+            <mesh
+              geometry={organicGeos.studyChairSeat}
+              position={[0, 0.37, 0.01]}
+              receiveShadow
+              castShadow
+              material={materials.linenFabric}
+            />
+            {/* Tilted Sculpted Backrest Cushion */}
+            <mesh
+              geometry={organicGeos.studyChairBack}
+              position={[0, 0.69, -0.30]}
+              rotation={[-0.22, 0, 0]}
+              receiveShadow
+              castShadow
+              material={materials.linenFabric}
+            />
+            {/* Cylindrical Lumbar Bolster */}
+            <mesh
+              geometry={organicGeos.studyChairBolster}
+              position={[0, 0.49, -0.18]}
+              castShadow
+              material={materials.linenCharcoal}
+            />
           </group>
 
-          {/* Low Round Side Table resting flush on rug */}
-          <group position={[-0.1, 0.02, 0.4]}>
-            <mesh position={[0, 0.2, 0]} receiveShadow castShadow material={materials.concreteDark}>
-              <cylinderGeometry args={[0.24, 0.24, 0.4, 20]} />
+          {/* Sculpted Side Table resting flush on rug with Lathe vessel & books */}
+          <group position={[-0.02, 0.02, 0.42]}>
+            <mesh position={[0, 0.18, 0]} receiveShadow castShadow material={materials.concreteDark}>
+              <cylinderGeometry args={[0.18, 0.24, 0.36, 24]} />
             </mesh>
-            <mesh position={[0, 0.44, 0]} castShadow material={materials.artworkCanvas}>
-              <cylinderGeometry args={[0.06, 0.05, 0.08, 12]} />
+            <mesh position={[0, 0.375, 0]} receiveShadow castShadow material={materials.walnutWood}>
+              <cylinderGeometry args={[0.26, 0.26, 0.03, 24]} />
             </mesh>
+            <BookStack
+              position={[-0.04, 0.39, 0.02]}
+              rotationY={0.28}
+              coverMatA={materials.linenCharcoal}
+              coverMatB={materials.walnutWood}
+              pagesMat={materials.artworkCanvas}
+            />
+            <VaseWithBranches
+              position={[0.12, 0.47, -0.06]}
+              variant="fluted"
+              scale={0.34}
+              withBranches={false}
+              vaseMaterial={materials.limestonePlinth}
+            />
           </group>
 
-          {/* Warm Minimalist Slender Floor Lamp resting flush on floor */}
+          {/* Warm Minimalist Slender Floor Lamp resting flush on floor + Fixture Light */}
           <group position={[1.4, 0.01, 1.2]}>
             <mesh position={[0, 0.015, 0]} material={materials.bronzeFrame}>
-              <cylinderGeometry args={[0.18, 0.18, 0.03, 16]} />
+              <cylinderGeometry args={[0.18, 0.18, 0.03, 20]} />
             </mesh>
             <mesh position={[0, 0.95, 0]} material={materials.bronzeFrame}>
-              <cylinderGeometry args={[0.015, 0.015, 1.9, 8]} />
+              <cylinderGeometry args={[0.015, 0.015, 1.9, 10]} />
             </mesh>
-            <mesh position={[-0.15, 1.85, 0]} rotation={[0, 0, 0.3]} material={materials.warmGlow}>
-              <coneGeometry args={[0.16, 0.22, 16]} />
+            <mesh position={[-0.15, 1.85, 0]} rotation={[0, 0, 0.3]}>
+              <coneGeometry args={[0.16, 0.22, 20]} />
+              <meshStandardMaterial
+                color="#FFF4DC"
+                emissive="#FFD699"
+                emissiveIntensity={1.65 * duskGlowBoost}
+                toneMapped={false}
+                roughness={0.2}
+              />
             </mesh>
+            <pointLight
+              color="#FFE0B0"
+              intensity={1.15 * duskGlowBoost}
+              distance={6.5}
+              decay={2}
+              position={[-0.2, 1.72, 0]}
+            />
           </group>
 
-          {/* Framed Architectural Artwork on East Shear Wall */}
-          <group position={[3.6, 1.8, -0.5]} rotation={[0, -Math.PI / 2, 0]}>
-            <mesh material={materials.bronzeFrame}>
-              <boxGeometry args={[1.8, 1.3, 0.04]} />
-            </mesh>
-            <mesh position={[0, 0, 0.025]} material={materials.artworkCanvas}>
-              <planeGeometry args={[1.7, 1.2]} />
-            </mesh>
-            <mesh position={[0, 0, 0.03]} material={materials.artworkInk}>
-              <planeGeometry args={[0.6, 0.6]} />
-            </mesh>
-          </group>
+          {/* Framed Architectural Artwork Mounted Flush on East Plaster Wall (World X = 8.81) */}
+          <FramedCanvasArt
+            position={[4.205, 1.8, -0.5]}
+            rotation={[0, -Math.PI / 2, 0]}
+            size={[1.85, 1.35]}
+            variant="arch"
+            frameMaterial={materials.bronzeFrame}
+          />
         </group>
       </group>
 
@@ -1089,16 +1823,10 @@ export function VillaModel({
           ))}
         </group>
 
-        {/* --- 6.1 PERIMETER COURTYARD CONCRETE PRIVACY WALLS (AT PLINTH OUTER EDGES) --- */}
-        <mesh position={[-10.4, 1.5, -0.25]} receiveShadow castShadow material={materials.concrete}>
-          <boxGeometry args={[0.3, 3.0, 20.5]} />
-        </mesh>
-        <mesh position={[10.4, 1.5, -0.25]} receiveShadow castShadow material={materials.concrete}>
-          <boxGeometry args={[0.3, 3.0, 20.5]} />
-        </mesh>
-        <mesh position={[0, 1.5, -10.35]} receiveShadow castShadow material={materials.concrete}>
-          <boxGeometry args={[21.1, 3.0, 0.3]} />
-        </mesh>
+        {/* --- 6.1 PERIMETER COURTYARD CONCRETE PRIVACY WALLS (AT PLINTH OUTER EDGES, WORLD-UV) --- */}
+        <WorldUVBox args={[0.3, 3.0, 20.5]} tileSize={2.4} position={[-10.4, 1.5, -0.25]} receiveShadow castShadow material={materials.concrete} />
+        <WorldUVBox args={[0.3, 3.0, 20.5]} tileSize={2.4} uvOffset={[0.45, 0]} position={[10.4, 1.5, -0.25]} receiveShadow castShadow material={materials.concrete} />
+        <WorldUVBox args={[21.1, 3.0, 0.3]} tileSize={2.4} uvOffset={[0.2, 0]} position={[0, 1.5, -10.35]} receiveShadow castShadow material={materials.concrete} />
 
         {/* --- 6.2 FRONT-LEFT COURTYARD MODERN MINI GARDEN (NEXT TO REFLECTING POOL) --- */}
         {/* Travertine Threshold along living room facade */}
@@ -1137,12 +1865,15 @@ export function VillaModel({
           <boxGeometry args={[0.1, 0.08, 4.8]} />
         </mesh>
 
-        {/* Sculpted Natural Boulders in the front-left gravel */}
-        {renderBoulder("fl-boulder-1", [-7.2, 0.22, 6.8], [0.75, 0.45, 0.58], [0.2, 0.8, -0.3], materials.boulderStone1)}
-        {renderBoulder("fl-boulder-2", [-6.6, 0.18, 7.5], [0.55, 0.36, 0.48], [-0.3, 1.2, 0.1], materials.boulderStone2)}
-        {renderBoulder("fl-boulder-3", [-8.6, 0.26, 5.6], [0.85, 0.52, 0.72], [0.4, -0.6, 0.2], materials.boulderStone1)}
-        {renderBoulder("fl-boulder-4", [-5.2, 0.18, 9.5], [0.62, 0.34, 0.52], [0.1, 0.4, 0.5], materials.boulderStone2)}
-        {renderBoulder("fl-boulder-5", [-2.4, 0.15, 9.5], [0.50, 0.28, 0.42], [-0.2, 0.9, -0.4], materials.boulderStone1)}
+        {/* Instanced 3D Grass Blades across Front-Left & Both Rear Lawn Beds */}
+        <LawnGrassBed />
+
+        {/* Noise-Displaced Jagged Natural Boulders in the front-left gravel */}
+        <JaggedBoulder position={[-7.2, 0.20, 6.8]} scale={[0.72, 0.44, 0.56]} rotation={[0.2, 0.8, -0.3]} material={materials.boulderStone1} seed={11} />
+        <JaggedBoulder position={[-6.6, 0.16, 7.5]} scale={[0.52, 0.35, 0.46]} rotation={[-0.3, 1.2, 0.1]} material={materials.boulderStone2} seed={12} />
+        <JaggedBoulder position={[-8.6, 0.24, 5.6]} scale={[0.82, 0.50, 0.68]} rotation={[0.4, -0.6, 0.2]} material={materials.boulderStone1} seed={13} />
+        <JaggedBoulder position={[-5.2, 0.16, 9.5]} scale={[0.60, 0.32, 0.48]} rotation={[0.1, 0.4, 0.5]} material={materials.boulderStone2} seed={14} />
+        <JaggedBoulder position={[-2.4, 0.14, 9.5]} scale={[0.48, 0.26, 0.40]} rotation={[-0.2, 0.9, -0.4]} material={materials.boulderStone1} seed={15} />
 
         {/* Spiky Agave / Yucca rosettes in front-left rockery */}
         {renderAgave("fl-agave-1", [-6.9, 0.03, 6.3], 1.1, true)}
@@ -1151,21 +1882,45 @@ export function VillaModel({
         {renderAgave("fl-agave-4", [-4.6, 0.03, 9.5], 0.95, false)}
         {renderAgave("fl-agave-5", [-5.8, 0.03, 8.8], 0.85, true)}
 
-        {/* Low Groundcover Bushes in front-left rockery */}
-        {renderBush("fl-bush-1", [-7.5, 0.03, 7.2], [1.1, 0.55, 1.0], false)}
-        {renderBush("fl-bush-2", [-6.8, 0.03, 6.0], [0.9, 0.5, 0.9], true)}
-        {renderBush("fl-bush-3", [-8.9, 0.03, 6.4], [1.0, 0.6, 1.0], false)}
-        {renderBush("fl-bush-4", [-5.8, 0.03, 9.4], [0.85, 0.5, 0.85], true)}
-        {renderBush("fl-bush-5", [-1.8, 0.03, 9.5], [0.8, 0.45, 0.8], false)}
+        {/* Low-Lying Leafy Organic Shrubs in front-left rockery */}
+        <LeafyShrub position={[-7.5, 0.03, 7.2]} scale={[1.1, 0.75, 1.0]} seed={21} />
+        <LeafyShrub position={[-6.8, 0.03, 6.0]} scale={[0.9, 0.7, 0.9]} seed={22} />
+        <LeafyShrub position={[-8.9, 0.03, 6.4]} scale={[1.0, 0.8, 1.0]} seed={23} />
+        <LeafyShrub position={[-5.8, 0.03, 9.4]} scale={[0.85, 0.65, 0.85]} seed={24} />
+        <LeafyShrub position={[-1.8, 0.03, 9.5]} scale={[0.8, 0.6, 0.8]} seed={25} />
 
-        {/* Front-Left Trees: Sculptural Olive Tree + Multi-Stem Architectural Specimen */}
-        {renderOliveTree("fl-olive", [-8.3, 0, 8.2], 1.05)}
-        {renderMultiStem("fl-multistem", [-7.2, 0, 5.2], 1.05)}
+        {/* Front-Left Trees: Multi-Branching Sculpted Olive + Multi-Stem Specimen (240+ Instanced Leaf Clusters each) */}
+        <SculptedTree
+          variant="olive"
+          position={[-8.3, 0, 8.2]}
+          scale={1.05}
+          seed={101}
+          withPlanter
+          trunkMaterial={materials.treeTrunk}
+          planterMaterial={materials.concreteDark}
+          soilMaterial={materials.basaltGravel}
+        />
+        <SculptedTree
+          variant="multistem"
+          position={[-7.2, 0, 5.2]}
+          scale={1.05}
+          seed={102}
+          trunkMaterial={materials.treeTrunk}
+        />
 
-        {/* Front-Right Courtyard Corner: Sculptural Olive Tree + Border Accents */}
-        {renderOliveTree("fr-olive", [9.3, 0, 8.2], 1.05)}
+        {/* Front-Right Courtyard Corner: Multi-Branching Olive + Agave & Leafy Shrub */}
+        <SculptedTree
+          variant="olive"
+          position={[9.3, 0, 8.2]}
+          scale={1.05}
+          seed={103}
+          withPlanter
+          trunkMaterial={materials.treeTrunk}
+          planterMaterial={materials.concreteDark}
+          soilMaterial={materials.basaltGravel}
+        />
         {renderAgave("fr-agave", [9.2, 0.03, 7.2], 0.95, false)}
-        {renderBush("fr-bush", [9.4, 0.03, 9.2], [0.85, 0.5, 0.85], true)}
+        <LeafyShrub position={[9.4, 0.03, 9.2]} scale={[0.85, 0.65, 0.85]} seed={26} />
 
         {/* --- 6.3 REAR BACKYARD MODERN MINI GARDEN (FULL-WIDTH YARD BEHIND HOUSE) --- */}
         {/* Full-width Dark Basalt Gravel Bed */}
@@ -1220,12 +1975,12 @@ export function VillaModel({
           </mesh>
         ))}
 
-        {/* Sculpted Natural Boulders in the rear gravel */}
-        {renderBoulder("rear-boulder-1", [-3.2, 0.22, -8.2], [0.8, 0.48, 0.62], [0.3, 0.5, -0.2], materials.boulderStone1)}
-        {renderBoulder("rear-boulder-2", [-2.4, 0.18, -8.6], [0.55, 0.35, 0.48], [-0.2, 1.1, 0.3], materials.boulderStone2)}
-        {renderBoulder("rear-boulder-3", [1.5, 0.24, -8.4], [0.72, 0.44, 0.58], [0.1, -0.8, 0.4], materials.boulderStone1)}
-        {renderBoulder("rear-boulder-4", [6.8, 0.20, -7.4], [0.65, 0.38, 0.5], [-0.4, 0.6, -0.1], materials.boulderStone2)}
-        {renderBoulder("rear-boulder-5", [-8.0, 0.22, -7.2], [0.6, 0.36, 0.5], [0.2, 0.3, 0.2], materials.boulderStone1)}
+        {/* Noise-Displaced Jagged Natural Boulders in the rear gravel */}
+        <JaggedBoulder position={[-3.2, 0.20, -8.2]} scale={[0.78, 0.46, 0.60]} rotation={[0.3, 0.5, -0.2]} material={materials.boulderStone1} seed={31} />
+        <JaggedBoulder position={[-2.4, 0.16, -8.6]} scale={[0.54, 0.34, 0.46]} rotation={[-0.2, 1.1, 0.3]} material={materials.boulderStone2} seed={32} />
+        <JaggedBoulder position={[1.5, 0.22, -8.4]} scale={[0.70, 0.42, 0.56]} rotation={[0.1, -0.8, 0.4]} material={materials.boulderStone1} seed={33} />
+        <JaggedBoulder position={[6.8, 0.18, -7.4]} scale={[0.62, 0.36, 0.48]} rotation={[-0.4, 0.6, -0.1]} material={materials.boulderStone2} seed={34} />
+        <JaggedBoulder position={[-8.0, 0.20, -7.2]} scale={[0.58, 0.34, 0.48]} rotation={[0.2, 0.3, 0.2]} material={materials.boulderStone1} seed={35} />
 
         {/* Spiky Agave / Yucca rosettes in the rear backyard */}
         {renderAgave("rear-agave-1", [-3.6, 0.03, -8.6], 1.05, true)}
@@ -1234,17 +1989,44 @@ export function VillaModel({
         {renderAgave("rear-agave-4", [7.3, 0.03, -7.6], 0.95, false)}
         {renderAgave("rear-agave-5", [-7.4, 0.03, -7.5], 0.9, true)}
 
-        {/* Low Groundcover Bushes in the rear backyard */}
-        {renderBush("rear-bush-1", [-3.0, 0.03, -7.8], [1.1, 0.55, 1.0], false)}
-        {renderBush("rear-bush-2", [1.2, 0.03, -8.0], [0.95, 0.5, 0.95], true)}
-        {renderBush("rear-bush-3", [6.4, 0.03, -7.2], [0.9, 0.5, 0.9], false)}
-        {renderBush("rear-bush-4", [-8.4, 0.03, -7.6], [0.85, 0.45, 0.85], true)}
+        {/* Low-Lying Leafy Organic Shrubs in the rear backyard */}
+        <LeafyShrub position={[-3.0, 0.03, -7.8]} scale={[1.1, 0.75, 1.0]} seed={41} />
+        <LeafyShrub position={[1.2, 0.03, -8.0]} scale={[0.95, 0.7, 0.95]} seed={42} />
+        <LeafyShrub position={[6.4, 0.03, -7.2]} scale={[0.9, 0.7, 0.9]} seed={43} />
+        <LeafyShrub position={[-8.4, 0.03, -7.6]} scale={[0.85, 0.65, 0.85]} seed={44} />
 
-        {/* Varied Trees in the rear backyard: Sculptural Olive + Multi-Stem + 2 Tall Italian Cypresses */}
-        {renderOliveTree("rear-olive", [-5.5, 0, -8.5], 1.1)}
-        {renderMultiStem("rear-multistem", [-0.8, 0, -8.6], 1.0)}
-        {renderCypress("rear-cypress-1", [3.2, 0, -8.8], 1.05)}
-        {renderCypress("rear-cypress-2", [8.0, 0, -8.8], 0.95)}
+        {/* Varied Sculpted Trees in the rear backyard: Olive + Multi-Stem + 2 Tall Italian Cypresses */}
+        <SculptedTree
+          variant="olive"
+          position={[-5.5, 0, -8.5]}
+          scale={1.1}
+          seed={104}
+          withPlanter
+          trunkMaterial={materials.treeTrunk}
+          planterMaterial={materials.concreteDark}
+          soilMaterial={materials.basaltGravel}
+        />
+        <SculptedTree
+          variant="multistem"
+          position={[-0.8, 0, -8.6]}
+          scale={1.0}
+          seed={105}
+          trunkMaterial={materials.treeTrunk}
+        />
+        <SculptedTree
+          variant="cypress"
+          position={[3.2, 0, -8.8]}
+          scale={1.05}
+          seed={106}
+          trunkMaterial={materials.treeTrunk}
+        />
+        <SculptedTree
+          variant="cypress"
+          position={[8.0, 0, -8.8]}
+          scale={0.95}
+          seed={107}
+          trunkMaterial={materials.treeTrunk}
+        />
       </group>
     </group>
   );

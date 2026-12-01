@@ -1,8 +1,10 @@
 "use client";
 
 import React, { useRef, useState, useEffect, useCallback, useMemo } from "react";
-import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { Canvas, useFrame } from "@react-three/fiber";
 import { Environment, ContactShadows } from "@react-three/drei";
+import { EffectComposer, N8AO, Bloom, ToneMapping } from "@react-three/postprocessing";
+import { ToneMappingMode } from "postprocessing";
 import * as THREE from "three";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
@@ -35,6 +37,7 @@ function LightingRig({ assemblyProgress, timeOfDay }: LightingRigProps) {
           pos: [-14, 8, 16] as [number, number, number],
           hemiSky: "#FFEAD4",
           hemiGround: "#D8D1C7",
+          interiorIntensity: 1.4,
         };
       case "day":
         return {
@@ -43,14 +46,16 @@ function LightingRig({ assemblyProgress, timeOfDay }: LightingRigProps) {
           pos: [-10, 16, 12] as [number, number, number],
           hemiSky: "#FFFFFF",
           hemiGround: "#DCD6CE",
+          interiorIntensity: 1.0,
         };
       case "dusk":
         return {
           color: "#E8C2A0",
-          intensity: 1.6,
+          intensity: 1.45,
           pos: [-16, 6, 18] as [number, number, number],
           hemiSky: "#EFE2D4",
           hemiGround: "#C9C2B8",
+          interiorIntensity: 2.1,
         };
       case "golden":
       default:
@@ -60,6 +65,7 @@ function LightingRig({ assemblyProgress, timeOfDay }: LightingRigProps) {
           pos: [-12, 10, 14] as [number, number, number],
           hemiSky: "#FFF6ED",
           hemiGround: "#D5CEC4",
+          interiorIntensity: 1.35,
         };
     }
   }, [timeOfDay]);
@@ -101,6 +107,7 @@ function LightingRig({ assemblyProgress, timeOfDay }: LightingRigProps) {
         shadow-camera-top={20}
         shadow-camera-bottom={-20}
         shadow-bias={-0.0004}
+        shadow-normalBias={0.02}
       />
 
       <directionalLight
@@ -109,11 +116,35 @@ function LightingRig({ assemblyProgress, timeOfDay }: LightingRigProps) {
         position={[14, 12, -12]}
       />
 
-      {/* Interior warm point lights inside the rooms */}
-      <pointLight color="#FFE0B5" intensity={1.5} distance={12} position={[-4.5, 2.2, 0.5]} />
-      <pointLight color="#FFE0B5" intensity={1.4} distance={10} position={[4.6, 2.3, 0.2]} />
-      <pointLight color="#FFE0B5" intensity={1.2} distance={10} position={[-4.8, 5.5, -0.5]} />
-      <pointLight color="#FFE0B5" intensity={1.2} distance={10} position={[4.6, 5.5, -0.8]} />
+      {/* Interior warm fill point lights synced with solar atmosphere */}
+      <pointLight
+        color="#FFE0B5"
+        intensity={1.5 * solarParams.interiorIntensity}
+        distance={12}
+        decay={2}
+        position={[-4.5, 2.2, 0.5]}
+      />
+      <pointLight
+        color="#FFE0B5"
+        intensity={1.4 * solarParams.interiorIntensity}
+        distance={10}
+        decay={2}
+        position={[4.6, 2.3, 0.2]}
+      />
+      <pointLight
+        color="#FFE0B5"
+        intensity={1.2 * solarParams.interiorIntensity}
+        distance={10}
+        decay={2}
+        position={[-4.8, 5.5, -0.5]}
+      />
+      <pointLight
+        color="#FFE0B5"
+        intensity={1.2 * solarParams.interiorIntensity}
+        distance={10}
+        decay={2}
+        position={[4.6, 5.5, -0.8]}
+      />
     </>
   );
 }
@@ -134,10 +165,10 @@ function CameraController({
   assemblyProgress,
   walkthroughProgress,
 }: CameraControllerProps) {
-  const { camera } = useThree();
   const targetLookAt = useRef(new THREE.Vector3(0, 2, 0));
 
-  useFrame((_, delta) => {
+  useFrame((state, delta) => {
+    const camera = state.camera;
     let targetX = 14.0;
     let targetY = 7.5;
     let targetZ = 16.0;
@@ -384,6 +415,21 @@ export default function ArchitecturalStage() {
   const activeWaypoint: Waypoint = WAYPOINTS[activeWaypointId] || WAYPOINTS[0];
   const assemblyStage: StageInfo = STAGES[assemblyStageId] || STAGES[0];
 
+  // Dynamic environment reflection intensity synced with Solar Atmosphere switcher
+  const environmentIntensity = useMemo(() => {
+    switch (timeOfDay) {
+      case "dawn":
+        return 0.38;
+      case "day":
+        return 0.55;
+      case "dusk":
+        return 0.24;
+      case "golden":
+      default:
+        return 0.45;
+    }
+  }, [timeOfDay]);
+
   return (
     <div className="relative w-full bg-[#F3EFEA] text-[#181818]">
       {/* 700vh Pinned Scroll Track for Lenis & GSAP ScrollTrigger walkthrough */}
@@ -414,7 +460,7 @@ export default function ArchitecturalStage() {
               <color attach="background" args={["#F3EFEA"]} />
               <fog attach="fog" args={["#F3EFEA", 30, 75]} />
 
-              <Environment preset="city" environmentIntensity={0.35} />
+              <Environment preset="apartment" environmentIntensity={environmentIntensity} />
               <ContactShadows position={[0, 0.01, 0]} opacity={0.45} scale={30} blur={2.2} />
 
               <LightingRig
@@ -433,6 +479,12 @@ export default function ArchitecturalStage() {
                 cutawayActive={cutawayActive}
                 timeOfDay={timeOfDay}
               />
+
+              <EffectComposer multisampling={4}>
+                <N8AO aoRadius={0.8} intensity={1.6} distanceFalloff={0.6} quality="medium" />
+                <Bloom mipmapBlur luminanceThreshold={1.1} intensity={0.3} />
+                <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
+              </EffectComposer>
             </Canvas>
           </div>
 
