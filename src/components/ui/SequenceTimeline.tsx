@@ -29,7 +29,7 @@ export function SequenceTimeline({
           <span className="text-[10px] tracking-[0.16em] uppercase text-[#5C5852] font-medium">
             SEQUENCE
           </span>
-          <span className="text-[9px] tracking-[0.1em] text-[#A59F96] font-mono tabular-nums">
+          <span className="text-[9px] tracking-[0.1em] text-[#A59F96] font-sans tabular-nums">
             {Math.round((clampedProgress / 5.0) * 100)}%
           </span>
         </div>
@@ -101,7 +101,7 @@ export function SequenceTimeline({
         </div>
 
         {/* Bottom Technical Coordinate Footer */}
-        <div className="mt-6 pl-1 text-[9px] tracking-[0.1em] text-[#888278] uppercase font-mono">
+        <div className="mt-6 pl-1 text-[9px] tracking-[0.1em] text-[#888278] uppercase font-sans">
           <span>SCALE 1:100</span>
         </div>
       </div>

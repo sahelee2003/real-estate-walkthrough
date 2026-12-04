@@ -57,7 +57,6 @@ export function VillaModel({
   const floorplanGroupRef = useRef<THREE.Group>(null);
   const structuralGroupRef = useRef<THREE.Group>(null);
   const facadeGroupRef = useRef<THREE.Group>(null);
-  const cutawayWallGroupRef = useRef<THREE.Group>(null);
   const interiorGroupRef = useRef<THREE.Group>(null);
   const exteriorGroupRef = useRef<THREE.Group>(null);
   const waterMeshRef = useRef<THREE.Mesh>(null);
@@ -421,7 +420,9 @@ export function VillaModel({
     }
 
     // 3. Facade Louvers & Glass: slides into place during stage 1 -> 2
+    //    Retracts cleanly only when user manually activates Section Cutaway
     if (facadeGroupRef.current) {
+      facadeGroupRef.current.visible = !cutawayActive;
       const targetScaleY = p < 1.2 ? 0.001 : p < 2.0 ? (p - 1.2) / 0.8 : 1.0;
       const targetPosY = p < 1.2 ? 4.0 : p < 2.0 ? (1.0 - (p - 1.2) / 0.8) * 4.0 : 0.0;
       facadeGroupRef.current.scale.y = THREE.MathUtils.lerp(
@@ -436,19 +437,7 @@ export function VillaModel({
       );
     }
 
-    // 4. Cutaway Wall: CLEAN HIDE when retracted (NO FLOATING ARTIFACTS UNDER PLINTH)
-    if (cutawayWallGroupRef.current) {
-      const isRetracted = cutawayActive || (p >= 2.7 && p <= 4.4);
-      if (isRetracted) {
-        cutawayWallGroupRef.current.visible = false;
-        cutawayWallGroupRef.current.position.y = 0;
-      } else {
-        cutawayWallGroupRef.current.visible = true;
-        cutawayWallGroupRef.current.position.y = 0;
-      }
-    }
-
-    // 5. Furnished Interior: appears at stage 2+ and stays fully visible
+    // 4. Furnished Interior: appears at stage 2+ and stays fully visible
     if (interiorGroupRef.current) {
       const targetInteriorScale = p < 1.8 ? 0.001 : p < 2.5 ? (p - 1.8) / 0.7 : 1.0;
       interiorGroupRef.current.scale.y = THREE.MathUtils.lerp(
@@ -718,21 +707,7 @@ export function VillaModel({
       </group>
 
       {/* ================================================================= */}
-      {/* 4. FRONT CUTAWAY WALL (HIDES CLEANLY WITH NO NEGATIVE Y DRIFT)   */}
-      {/* ================================================================= */}
-      <group ref={cutawayWallGroupRef}>
-        <WorldUVBox
-          args={[8.4, 0.8, 0.2]}
-          tileSize={2.4}
-          position={[-4.6, 4.2, 3.5]}
-          receiveShadow
-          castShadow
-          material={materials.concrete}
-        />
-      </group>
-
-      {/* ================================================================= */}
-      {/* 5. FURNISHED INTERIOR ROOMS (ZERO FLOATING FURNITURE)             */}
+      {/* 4. FURNISHED INTERIOR ROOMS (ZERO FLOATING FURNITURE)             */}
       {/* ================================================================= */}
       <group ref={interiorGroupRef}>
         {/* --- INTERIOR ARCHITECTURAL PLASTER LININGS & SHADOW-GAP REVEALS --- */}

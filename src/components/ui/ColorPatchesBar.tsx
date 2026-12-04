@@ -45,7 +45,7 @@ export function ColorPatchesBar({
   ];
 
   return (
-    <div className="fixed bottom-7 left-1/2 -translate-x-1/2 z-30 select-none">
+    <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-30 select-none">
       <div className="flex items-center gap-2 bg-[#F3EFEA] border border-[#D8D1C7] px-3.5 py-2 rounded-none shadow-xs">
         <span className="text-[10px] tracking-[0.14em] uppercase text-[#5C5852] font-medium mr-1.5">
           SOLAR ATMOSPHERE
@@ -87,7 +87,7 @@ export function ColorPatchesBar({
                   <div className="absolute bottom-9 left-1/2 -translate-x-1/2 z-40 bg-[#F3EFEA] border border-[#D8D1C7] px-3 py-1.5 shadow-sm rounded-none whitespace-nowrap pointer-events-none min-w-[190px] text-center">
                     <div className="flex items-center justify-between text-[9px] tracking-[0.14em] uppercase text-[#888278] pb-1 border-b border-[#EAE4DC] mb-1">
                       <span>SOLAR AMBIANCE</span>
-                      <span className="font-mono tabular-nums">{patch.time}</span>
+                      <span className="tabular-nums">{patch.time}</span>
                     </div>
                     <div className="text-[11px] tracking-[0.04em] font-medium uppercase text-[#181818]">
                       {patch.name}

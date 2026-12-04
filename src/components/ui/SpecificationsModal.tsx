@@ -13,14 +13,17 @@ export function SpecificationsModal({ isOpen, onClose }: SpecificationsModalProp
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 md:p-10 bg-[#181818]/40 backdrop-blur-xs">
-      <div className="relative w-full max-w-4xl max-h-[88vh] overflow-y-auto bg-[#F3EFEA] border border-[#D8D1C7] shadow-none p-6 sm:p-10 text-[#181818]">
+      <div
+        data-lenis-prevent
+        className="relative w-full max-w-4xl max-h-[88vh] overflow-y-auto bg-[#F3EFEA] border border-[#D8D1C7] shadow-none p-6 sm:p-10 text-[#181818]"
+      >
         {/* Header */}
         <div className="flex items-start justify-between pb-6 border-b border-[#D8D1C7]">
           <div>
             <div className="text-[11px] tracking-[0.14em] uppercase text-[#5C5852] mb-1">
               TECHNICAL SPECIFICATIONS SCHEDULE
             </div>
-            <h2 className="text-2xl sm:text-3xl font-light tracking-[-0.02em] uppercase">
+            <h2 className="font-serif text-2xl sm:text-3xl font-normal tracking-[-0.02em] uppercase">
               RESIDENCE 04 — SPECIFICATION MATRIX
             </h2>
             <p className="text-[13px] text-[#5C5852] mt-1">
@@ -39,7 +42,7 @@ export function SpecificationsModal({ isOpen, onClose }: SpecificationsModalProp
         <div className="mt-8 space-y-10">
           {ARCHITECTURAL_SPECS.map((cat, idx) => (
             <div key={idx}>
-              <h3 className="text-[12px] tracking-[0.1em] font-medium uppercase text-[#5C5852] pb-2 border-b border-[#D8D1C7] mb-4">
+              <h3 className="font-sans text-[12px] tracking-[0.1em] font-medium uppercase text-[#5C5852] pb-2 border-b border-[#D8D1C7] mb-4">
                 {cat.category}
               </h3>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-3">
@@ -61,7 +64,7 @@ export function SpecificationsModal({ isOpen, onClose }: SpecificationsModalProp
 
         {/* Room Area Schedule Table */}
         <div className="mt-10 pt-6 border-t border-[#D8D1C7]">
-          <h3 className="text-[12px] tracking-[0.1em] font-medium uppercase text-[#5C5852] mb-4">
+          <h3 className="font-sans text-[12px] tracking-[0.1em] font-medium uppercase text-[#5C5852] mb-4">
             PROGRAMMATIC AREA SCHEDULE (NET INTERNAL AREA)
           </h3>
           <div className="overflow-x-auto">

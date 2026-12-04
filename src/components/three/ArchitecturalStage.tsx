@@ -8,12 +8,14 @@ import { ToneMappingMode } from "postprocessing";
 import * as THREE from "three";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import Lenis from "lenis";
+import { useLenis } from "lenis/react";
 
-import { STAGES, WAYPOINTS, Waypoint, StageInfo } from "@/types";
+import { STAGES, WAYPOINTS, Waypoint } from "@/types";
 import { VillaModel } from "./VillaModel";
-import { RoomNodeNav } from "@/components/ui/RoomNodeNav";
-import { ColorPatchesBar } from "@/components/ui/ColorPatchesBar";
+import { ArchitectureModal } from "@/components/ui/ArchitectureModal";
+import { InteriorsModal } from "@/components/ui/InteriorsModal";
+import { SpecificationsModal } from "@/components/ui/SpecificationsModal";
+import { WebsiteSections } from "@/components/ui/WebsiteSections";
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -151,7 +153,7 @@ function LightingRig({ assemblyProgress, timeOfDay }: LightingRigProps) {
 
 // ============================================================================
 // CAMERA CONTROLLER: DUAL PHASE
-// Phase A: Auto-assembly camera perspectives
+// Phase A: Auto-assembly camera perspectives (plays once on initial load)
 // Phase B: Scroll-driven continuous room walkthrough path (7 Waypoints)
 // ============================================================================
 interface CameraControllerProps {
@@ -169,11 +171,11 @@ function CameraController({
 
   useFrame((state, delta) => {
     const camera = state.camera;
-    let targetX = 14.0;
-    let targetY = 7.5;
-    let targetZ = 16.0;
+    let targetX = 17.4;
+    let targetY = 9.2;
+    let targetZ = 20.0;
     let lookX = 0.0;
-    let lookY = 2.0;
+    let lookY = 3.05;
     let lookZ = 0.0;
     let targetFov = 38;
 
@@ -197,25 +199,45 @@ function CameraController({
 
       targetFov = THREE.MathUtils.lerp(currStage.fov, nextStage.fov, sEase);
     } else {
-      // Phase B: Continuous Scroll-Driven Walkthrough Path (7 Waypoints, 0 to 6)
-      const p = Math.max(0, Math.min(6, walkthroughProgress));
-      const wIdx = Math.min(5, Math.floor(p));
-      const wFrac = p - wIdx;
-      // Smooth cosine easing between consecutive spaces
-      const wEase = 0.5 - 0.5 * Math.cos(wFrac * Math.PI);
+      // Phase B: Continuous Scroll-Driven Walkthrough Path (0 -> 6 through rooms, 6 -> 7 exterior arc back to front)
+      const p = Math.max(0, Math.min(7, walkthroughProgress));
 
-      const currWp = WAYPOINTS[wIdx];
-      const nextWp = WAYPOINTS[Math.min(6, wIdx + 1)];
+      if (p <= 6) {
+        const wIdx = Math.min(5, Math.floor(p));
+        const wFrac = p - wIdx;
+        // Smooth cosine easing between consecutive spaces
+        const wEase = 0.5 - 0.5 * Math.cos(wFrac * Math.PI);
 
-      targetX = THREE.MathUtils.lerp(currWp.cameraPos[0], nextWp.cameraPos[0], wEase);
-      targetY = THREE.MathUtils.lerp(currWp.cameraPos[1], nextWp.cameraPos[1], wEase);
-      targetZ = THREE.MathUtils.lerp(currWp.cameraPos[2], nextWp.cameraPos[2], wEase);
+        const currWp = WAYPOINTS[wIdx];
+        const nextWp = WAYPOINTS[Math.min(6, wIdx + 1)];
 
-      lookX = THREE.MathUtils.lerp(currWp.cameraTarget[0], nextWp.cameraTarget[0], wEase);
-      lookY = THREE.MathUtils.lerp(currWp.cameraTarget[1], nextWp.cameraTarget[1], wEase);
-      lookZ = THREE.MathUtils.lerp(currWp.cameraTarget[2], nextWp.cameraTarget[2], wEase);
+        targetX = THREE.MathUtils.lerp(currWp.cameraPos[0], nextWp.cameraPos[0], wEase);
+        targetY = THREE.MathUtils.lerp(currWp.cameraPos[1], nextWp.cameraPos[1], wEase);
+        targetZ = THREE.MathUtils.lerp(currWp.cameraPos[2], nextWp.cameraPos[2], wEase);
 
-      targetFov = THREE.MathUtils.lerp(currWp.fov, nextWp.fov, wEase);
+        lookX = THREE.MathUtils.lerp(currWp.cameraTarget[0], nextWp.cameraTarget[0], wEase);
+        lookY = THREE.MathUtils.lerp(currWp.cameraTarget[1], nextWp.cameraTarget[1], wEase);
+        lookZ = THREE.MathUtils.lerp(currWp.cameraTarget[2], nextWp.cameraTarget[2], wEase);
+
+        targetFov = THREE.MathUtils.lerp(currWp.fov, nextWp.fov, wEase);
+      } else {
+        // Final return sweep (p: 6 -> 7): wide exterior arc around East garden from Rear Garden back to Front Hero
+        const t = 0.5 - 0.5 * Math.cos((p - 6) * Math.PI);
+        const inv = 1 - t;
+        const rearWp = WAYPOINTS[6];
+        const frontWp = WAYPOINTS[0];
+        const arcMid: [number, number, number] = [22.0, 8.2, 0.0];
+
+        targetX = inv * inv * rearWp.cameraPos[0] + 2 * inv * t * arcMid[0] + t * t * frontWp.cameraPos[0];
+        targetY = inv * inv * rearWp.cameraPos[1] + 2 * inv * t * arcMid[1] + t * t * frontWp.cameraPos[1];
+        targetZ = inv * inv * rearWp.cameraPos[2] + 2 * inv * t * arcMid[2] + t * t * frontWp.cameraPos[2];
+
+        lookX = THREE.MathUtils.lerp(rearWp.cameraTarget[0], frontWp.cameraTarget[0], t);
+        lookY = THREE.MathUtils.lerp(rearWp.cameraTarget[1], frontWp.cameraTarget[1], t);
+        lookZ = THREE.MathUtils.lerp(rearWp.cameraTarget[2], frontWp.cameraTarget[2], t);
+
+        targetFov = THREE.MathUtils.lerp(rearWp.fov, frontWp.fov, t);
+      }
     }
 
     const lerpSpeed = Math.min(delta * 6.0, 0.32);
@@ -241,44 +263,58 @@ function CameraController({
 }
 
 // ============================================================================
-// MAIN ARCHITECTURAL STAGE
+// MAIN ARCHITECTURAL WEBSITE & 3D WALKTHROUGH STAGE
 // ============================================================================
 export default function ArchitecturalStage() {
   const scrollTrackRef = useRef<HTMLDivElement>(null);
-  const lenisRef = useRef<Lenis | null>(null);
+  const modelLayerRef = useRef<HTMLDivElement>(null);
+  const lenis = useLenis();
+  const lenisRef = useRef(lenis);
   const autoAssemblyTweenRef = useRef<gsap.core.Tween | null>(null);
 
-  // Phase A: Auto-Assembly State
+  useEffect(() => {
+    lenisRef.current = lenis;
+  }, [lenis]);
+
+  // Phase A: Initial Single-Run Home Building Reveal
   const [assemblyProgress, setAssemblyProgress] = useState(0);
   const [isAssemblyComplete, setIsAssemblyComplete] = useState(false);
-  const [assemblyStageId, setAssemblyStageId] = useState(0);
 
   // Phase B: Scroll-Driven Walkthrough State (7 Waypoints: 0 to 6)
   const [walkthroughProgress, setWalkthroughProgress] = useState(0);
-  const [activeWaypointId, setActiveWaypointId] = useState(0);
-  const [manualCutawayOverride, setManualCutawayOverride] = useState<boolean | null>(null);
-  const [timeOfDay, setTimeOfDay] = useState<"dawn" | "day" | "golden" | "dusk">("golden");
+  const timeOfDay = "dusk" as const;
+  const cutawayActive = false;
 
-  // Determine cutaway state:
-  // Auto-opens when camera enters interior rooms (02 Living through 06 Study, index 1 to 5)
-  // Auto-closes on exterior gardens (01 Exterior & 07 Rear Rock Garden, index 0 and 6)
-  const isInteriorZone = activeWaypointId >= 1 && activeWaypointId <= 5;
-  const cutawayActive = manualCutawayOverride !== null ? manualCutawayOverride : isInteriorZone;
+  // Website Dossier Modals
+  const [isArchitectureOpen, setIsArchitectureOpen] = useState(false);
+  const [isInteriorsOpen, setIsInteriorsOpen] = useState(false);
+  const [isSpecsOpen, setIsSpecsOpen] = useState(false);
+
+  // Close open modals on ESC key
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setIsArchitectureOpen(false);
+        setIsInteriorsOpen(false);
+        setIsSpecsOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   // --------------------------------------------------------------------------
-  // 1. AUTOMATIC STRUCTURAL ASSEMBLY ON INITIAL PAGE LOAD (~4.5s)
+  // 1. AUTOMATIC HOME BUILDING REVEAL ON INITIAL PAGE LOAD (PLAYS ONCE, ~4.2s)
   // --------------------------------------------------------------------------
   useEffect(() => {
     const assemblyObj = { val: 0 };
 
     const tween = gsap.to(assemblyObj, {
       val: 5.0,
-      duration: 4.5,
+      duration: 4.2,
       ease: "power1.inOut",
       onUpdate: () => {
         setAssemblyProgress(assemblyObj.val);
-        const sId = Math.min(5, Math.floor(assemblyObj.val + 0.1));
-        setAssemblyStageId(sId);
       },
       onComplete: () => {
         setAssemblyProgress(5.0);
@@ -299,13 +335,13 @@ export default function ArchitecturalStage() {
     };
   }, []);
 
-  // Skip assembly handler: instantly completes assembly and unlocks walkthrough
-  const handleSkipAssembly = useCallback(() => {
+  // Skip intro animation immediately if user clicks Skip
+  const completeAssemblyImmediately = useCallback(() => {
     if (autoAssemblyTweenRef.current) {
       autoAssemblyTweenRef.current.kill();
+      autoAssemblyTweenRef.current = null;
     }
     setAssemblyProgress(5.0);
-    setAssemblyStageId(5);
     setIsAssemblyComplete(true);
     if (lenisRef.current) {
       lenisRef.current.start();
@@ -319,26 +355,10 @@ export default function ArchitecturalStage() {
   // 2. SCROLL-DRIVEN ROOM-BY-ROOM WALKTHROUGH (LENIS + GSAP SCROLLTRIGGER)
   // --------------------------------------------------------------------------
   useEffect(() => {
-    const lenis = new Lenis({
-      duration: 1.25,
-      easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
-      smoothWheel: true,
-    });
-    lenisRef.current = lenis;
-
-    // Initially stop scroll until assembly completes
-    lenis.stop();
-
-    lenis.on("scroll", ScrollTrigger.update);
-
-    const tickerCb = (time: number) => {
-      lenis.raf(time * 1000);
-    };
-
-    gsap.ticker.add(tickerCb);
-    gsap.ticker.lagSmoothing(0);
+    window.scrollTo(0, 0);
 
     let st: ScrollTrigger | null = null;
+    let exitSt: ScrollTrigger | null = null;
 
     if (scrollTrackRef.current) {
       st = ScrollTrigger.create({
@@ -347,100 +367,126 @@ export default function ArchitecturalStage() {
         end: "bottom bottom",
         scrub: 1.0,
         onUpdate: (self) => {
-          // Map vertical scroll progress (0.0 to 1.0) directly to 7 spaces (0.0 to 6.0)
-          const rawP = self.progress * 6.0;
+          // 0..6 tours all 7 spaces; 6..7 orbits smoothly back to Front Exterior before unpinning to pages below
+          const rawP = self.progress * 7.0;
           setWalkthroughProgress(rawP);
+        },
+      });
 
-          // Calculate active room index: moves 1-by-1 down the rail in exact sync
-          const currentWpId = Math.min(6, Math.max(0, Math.round(rawP)));
-          setActiveWaypointId((prev) => {
-            if (prev !== currentWpId) {
-              // Reset manual cutaway override on room change so cutaway matches space
-              setManualCutawayOverride(null);
-            }
-            return currentWpId;
-          });
+      // Exit parallax into #about: MONOLITH HOUSE & #about slide up at 1x scroll speed,
+      // while the 3D model glides up slower (~0.58x) for layered architectural depth.
+      exitSt = ScrollTrigger.create({
+        trigger: scrollTrackRef.current,
+        start: "bottom bottom",
+        end: "bottom top",
+        scrub: true,
+        onUpdate: (self) => {
+          if (!modelLayerRef.current) return;
+          const offsetPx = self.progress * window.innerHeight * 0.42;
+          modelLayerRef.current.style.transform =
+            offsetPx > 0.5 ? `translate3d(0, ${offsetPx.toFixed(2)}px, 0)` : "";
         },
       });
     }
 
     return () => {
       if (st) st.kill();
-      gsap.ticker.remove(tickerCb);
-      lenis.destroy();
-      lenisRef.current = null;
+      if (exitSt) exitSt.kill();
     };
   }, []);
 
-  // Refresh ScrollTrigger when assembly completes
+  // Control root Lenis state during initial assembly & open dossier modals
   useEffect(() => {
-    if (isAssemblyComplete) {
-      if (lenisRef.current) {
-        lenisRef.current.start();
-      }
-      setTimeout(() => {
-        ScrollTrigger.refresh();
-      }, 60);
-    }
-  }, [isAssemblyComplete]);
+    if (!lenis) return;
 
-  // --------------------------------------------------------------------------
-  // 3. TWO-WAY CLICK-TO-SCROLL SYNC: CIRCLE CLICK -> LENIS SCROLL
-  // --------------------------------------------------------------------------
-  const handleSelectWaypoint = useCallback((waypoint: Waypoint) => {
-    setActiveWaypointId(waypoint.id);
-    setManualCutawayOverride(null);
-
-    if (!scrollTrackRef.current) return;
-
-    // Scroll to exact progress point for this space: (index / 6) * maxScrollableHeight
-    const maxScrollableHeight = scrollTrackRef.current.scrollHeight - window.innerHeight;
-    const targetScroll = (waypoint.id / 6.0) * maxScrollableHeight;
-
-    if (lenisRef.current) {
-      lenisRef.current.scrollTo(targetScroll, {
-        duration: 1.4,
-        easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
-      });
+    if (!isAssemblyComplete || isArchitectureOpen || isInteriorsOpen || isSpecsOpen) {
+      lenis.stop();
     } else {
-      window.scrollTo({ top: targetScroll, behavior: "smooth" });
+      lenis.start();
     }
-  }, []);
+  }, [lenis, isAssemblyComplete, isArchitectureOpen, isInteriorsOpen, isSpecsOpen]);
 
-  // Toggle cutaway override manually
-  const handleToggleCutaway = useCallback(() => {
-    setManualCutawayOverride((prev) => (prev !== null ? !prev : !isInteriorZone));
-  }, [isInteriorZone]);
+  // If user intentionally wheels/touches during initial assembly, hand off smoothly to Lenis scroll
+  useEffect(() => {
+    if (isAssemblyComplete) return;
 
-  const activeWaypoint: Waypoint = WAYPOINTS[activeWaypointId] || WAYPOINTS[0];
-  const assemblyStage: StageInfo = STAGES[assemblyStageId] || STAGES[0];
+    const unlockOnUserScroll = () => {
+      completeAssemblyImmediately();
+    };
 
-  // Dynamic environment reflection intensity synced with Solar Atmosphere switcher
-  const environmentIntensity = useMemo(() => {
-    switch (timeOfDay) {
-      case "dawn":
-        return 0.38;
-      case "day":
-        return 0.55;
-      case "dusk":
-        return 0.24;
-      case "golden":
-      default:
-        return 0.45;
-    }
-  }, [timeOfDay]);
+    window.addEventListener("wheel", unlockOnUserScroll, { passive: true, once: true });
+    window.addEventListener("touchmove", unlockOnUserScroll, { passive: true, once: true });
+
+    return () => {
+      window.removeEventListener("wheel", unlockOnUserScroll);
+      window.removeEventListener("touchmove", unlockOnUserScroll);
+    };
+  }, [isAssemblyComplete, completeAssemblyImmediately]);
+
+  // --------------------------------------------------------------------------
+  // 3. TWO-WAY CLICK-TO-SCROLL NAVIGATION HELPERS
+  // --------------------------------------------------------------------------
+  const handleSelectWaypoint = useCallback(
+    (waypoint: Waypoint) => {
+      if (!isAssemblyComplete) {
+        completeAssemblyImmediately();
+      }
+
+      if (!scrollTrackRef.current) return;
+
+      const trackTop = scrollTrackRef.current.getBoundingClientRect().top + window.scrollY;
+      const maxWalkDistance = scrollTrackRef.current.scrollHeight - window.innerHeight;
+      const targetScroll = trackTop + (waypoint.id / 7.0) * maxWalkDistance;
+
+      if (lenisRef.current) {
+        lenisRef.current.scrollTo(targetScroll, {
+          duration: 1.35,
+          easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+        });
+      } else {
+        window.scrollTo({ top: targetScroll, behavior: "smooth" });
+      }
+    },
+    [isAssemblyComplete, completeAssemblyImmediately]
+  );
+
+  // Fixed Dusk lighting reflection intensity
+  const environmentIntensity = 0.24;
+
+  // Hero text visible at start & when orbiting back to Front Exterior, fades out inside rooms
+  const heroTextOpacity = !isAssemblyComplete
+    ? 1
+    : walkthroughProgress <= 0.6
+    ? Math.max(0, 1 - walkthroughProgress / 0.45)
+    : walkthroughProgress >= 6.35
+    ? Math.min(1, (walkthroughProgress - 6.35) / 0.55)
+    : 0;
 
   return (
     <div className="relative w-full bg-[#F3EFEA] text-[#181818]">
-      {/* 700vh Pinned Scroll Track for Lenis & GSAP ScrollTrigger walkthrough */}
-      <div
-        ref={scrollTrackRef}
-        className="relative w-full h-[700vh]"
-      >
+      {/* =================================================================== */}
+      {/* 800VH PINNED 3D BUILDING REVEAL + 7-SPACE TOUR + RETURN TO FRONT    */}
+      {/* =================================================================== */}
+      <div ref={scrollTrackRef} className="relative w-full h-[800vh]">
         {/* Sticky Pinned 100vh Full-Screen 3D Stage */}
-        <div className="sticky top-0 left-0 w-full h-screen overflow-hidden">
-          {/* Three.js Canvas */}
-          <div className="absolute inset-0 w-full h-full">
+        <div className="sticky top-0 left-0 w-full h-screen overflow-hidden bg-[#F3EFEA]">
+          {/* =============================================================== */}
+          {/* LAYER 0: SINGLE-LINE HERO TEXT BEHIND THE 3D RESIDENCE          */}
+          {/* Constrained to Tailwind container; roofline tucks lower edge    */}
+          {/* =============================================================== */}
+          <div
+            className="absolute top-[10vh] md:top-[12.5vh] left-0 right-0 z-0 pointer-events-none select-none transition-opacity duration-300"
+            style={{ opacity: heroTextOpacity }}
+          >
+            <div className="container mx-auto px-6 flex justify-center text-center">
+              <h1 className="font-serif text-[clamp(3.8rem,13vw,12rem)] leading-[0.82] font-normal tracking-[-0.02em] uppercase text-[#181818] whitespace-nowrap">
+                MONOLITH HOUSE
+              </h1>
+            </div>
+          </div>
+
+          {/* LAYER 10: Transparent Three.js Canvas (lags gently at ~0.58x speed on exit into #about) */}
+          <div ref={modelLayerRef} className="absolute inset-0 z-10 w-full h-full will-change-transform">
             <Canvas
               shadows
               dpr={[1, 2]}
@@ -451,14 +497,17 @@ export default function ArchitecturalStage() {
                 far: 100,
               }}
               gl={{
+                alpha: true,
                 antialias: true,
                 powerPreference: "high-performance",
                 toneMapping: THREE.ACESFilmicToneMapping,
                 toneMappingExposure: 1.05,
               }}
+              onCreated={({ gl }) => {
+                gl.setClearColor(0x000000, 0);
+              }}
             >
-              <color attach="background" args={["#F3EFEA"]} />
-              <fog attach="fog" args={["#F3EFEA", 30, 75]} />
+              <fog attach="fog" args={["#F3EFEA", 35, 85]} />
 
               <Environment preset="apartment" environmentIntensity={environmentIntensity} />
               <ContactShadows position={[0, 0.01, 0]} opacity={0.45} scale={30} blur={2.2} />
@@ -488,74 +537,43 @@ export default function ArchitecturalStage() {
             </Canvas>
           </div>
 
-          {/* ============================================================= */}
-          {/* PHASE A OVERLAY: AUTOMATIC ASSEMBLY TYPOGRAPHY + SKIP BUTTON   */}
-          {/* ============================================================= */}
+          {/* Minimal Skip Intro Button during initial home-building animation */}
           {!isAssemblyComplete && (
-            <div className="absolute inset-0 z-20 flex flex-col items-center justify-center text-center px-6 pointer-events-none select-none animate-in fade-in duration-300">
-              <h1 className="text-[clamp(2.75rem,7vw,6.5rem)] leading-[0.90] font-extrabold tracking-[-0.04em] uppercase text-[#181818] max-w-5xl">
-                {assemblyStage.headline}
-              </h1>
-
-              {/* Progress Line */}
-              <div className="w-56 h-[2px] bg-[#D8D1C7] mt-7 overflow-hidden">
-                <div
-                  className="h-full bg-[#181818] transition-all duration-75"
-                  style={{ width: `${(assemblyProgress / 5.0) * 100}%` }}
-                />
-              </div>
-
-              {/* Subtle Hairline SKIP Button */}
-              <button
-                onClick={handleSkipAssembly}
-                className="cursor-pointer mt-7 inline-flex items-center gap-2 px-4 py-2 border border-[#181818] bg-[#F3EFEA] hover:bg-[#181818] text-[#181818] hover:text-[#F3EFEA] rounded-none text-[10px] tracking-[0.18em] uppercase font-semibold transition-colors pointer-events-auto"
-              >
-                <span>SKIP ASSEMBLY</span>
-                <span>→</span>
-              </button>
-            </div>
+            <button
+              onClick={completeAssemblyImmediately}
+              className="cursor-pointer absolute bottom-6 right-6 md:right-10 z-30 px-3 py-1.5 border border-[#181818] bg-[#F3EFEA]/90 hover:bg-[#181818] text-[#181818] hover:text-[#F3EFEA] rounded-none text-[10px] tracking-[0.16em] uppercase font-medium transition-colors"
+            >
+              SKIP →
+            </button>
           )}
-
-          {/* ============================================================= */}
-          {/* PHASE B TOP MINIMAL HEADER: CURRENT ROOM NAME & SPECS          */}
-          {/* (DM Sans, non-blocking, visible during scroll walkthrough)    */}
-          {/* ============================================================= */}
-          {isAssemblyComplete && (
-            <div className="fixed top-6 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center text-center pointer-events-none select-none animate-in fade-in duration-200">
-              <div className="flex items-center gap-3 bg-[#F3EFEA]/90 backdrop-blur-xs border border-[#D8D1C7] px-4 py-2">
-                <span className="font-mono text-[10px] tracking-[0.14em] uppercase text-[#888278] border-r border-[#D8D1C7] pr-3">
-                  SPACE {activeWaypoint.index} / 07
-                </span>
-                <span className="text-[12px] font-medium tracking-[0.12em] uppercase text-[#181818]">
-                  {activeWaypoint.title}
-                </span>
-                <span className="text-[10px] text-[#5C5852] hidden sm:inline border-l border-[#D8D1C7] pl-3">
-                  {activeWaypoint.dimensions}
-                </span>
-              </div>
-            </div>
-          )}
-
-          {/* ============================================================= */}
-          {/* RIGHT-SIDE VERTICAL CIRCULAR ICON NAVIGATION RAIL              */}
-          {/* Flat borders, 36px circular icons, two-way scroll sync        */}
-          {/* ============================================================= */}
-          {isAssemblyComplete && (
-            <RoomNodeNav
-              activeWaypointId={activeWaypointId}
-              cutawayActive={cutawayActive}
-              onSelectWaypoint={handleSelectWaypoint}
-              onToggleCutaway={handleToggleCutaway}
-            />
-          )}
-
-          {/* Bottom Horizontal Solar Color Patches Bar (Square Swatches) */}
-          <ColorPatchesBar
-            timeOfDay={timeOfDay}
-            onSelectTimeOfDay={setTimeOfDay}
-          />
         </div>
       </div>
+
+      {/* =================================================================== */}
+      {/* EDITORIAL ARCHITECTURAL WEBSITE SECTIONS BELOW 3D WALKTHROUGH       */}
+      {/* =================================================================== */}
+      <WebsiteSections
+        onSelectWaypoint={handleSelectWaypoint}
+        onOpenArchitecture={() => setIsArchitectureOpen(true)}
+        onOpenInteriors={() => setIsInteriorsOpen(true)}
+        onOpenSpecs={() => setIsSpecsOpen(true)}
+      />
+
+      {/* =================================================================== */}
+      {/* DOSSIER MODALS (ARCHITECTURE / INTERIORS / SPECIFICATIONS)          */}
+      {/* =================================================================== */}
+      <ArchitectureModal
+        isOpen={isArchitectureOpen}
+        onClose={() => setIsArchitectureOpen(false)}
+      />
+      <InteriorsModal
+        isOpen={isInteriorsOpen}
+        onClose={() => setIsInteriorsOpen(false)}
+      />
+      <SpecificationsModal
+        isOpen={isSpecsOpen}
+        onClose={() => setIsSpecsOpen(false)}
+      />
     </div>
   );
 }

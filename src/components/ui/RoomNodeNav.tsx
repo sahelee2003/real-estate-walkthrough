@@ -41,7 +41,7 @@ export function RoomNodeNav({
   const [hoveredCutaway, setHoveredCutaway] = useState(false);
 
   return (
-    <div className="fixed right-6 md:right-8 top-1/2 -translate-y-1/2 z-30 select-none">
+    <div className="absolute right-5 md:right-8 top-1/2 pt-6 -translate-y-1/2 z-30 select-none">
       <div className="flex flex-col items-center">
         {/* =============================================================== */}
         {/* SECTION CUTAWAY TOGGLE TAB (SHARP ARCHITECTURAL TAB)            */}
@@ -118,13 +118,13 @@ export function RoomNodeNav({
                 {isHovered && (
                   <div className="absolute right-full mr-3.5 top-1/2 -translate-y-1/2 z-40 bg-[#F3EFEA] border border-[#D8D1C7] p-3 rounded-none whitespace-nowrap pointer-events-none min-w-[210px] animate-in fade-in duration-150">
                     <div className="flex items-center justify-between text-[9px] tracking-[0.14em] uppercase text-[#888278] pb-1 border-b border-[#D8D1C7] mb-1.5">
-                      <span className="font-mono tabular-nums">SPACE {wp.index} / 07</span>
-                      <span className="font-mono tabular-nums text-[8px]">{wp.dimensions}</span>
+                      <span className="tabular-nums">SPACE {wp.index} / 07</span>
+                      <span className="tabular-nums text-[8px]">{wp.dimensions}</span>
                     </div>
 
-                    <div className="text-[12px] tracking-[0.04em] font-medium uppercase text-[#181818]">
+                    <h4 className="font-serif text-[15px] tracking-[0.03em] font-medium uppercase text-[#181818]">
                       {wp.title}
-                    </div>
+                    </h4>
 
                     <div className="text-[10px] text-[#5C5852] mt-0.5 line-clamp-1">
                       {wp.subtitle}

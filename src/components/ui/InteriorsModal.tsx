@@ -12,14 +12,17 @@ export function InteriorsModal({ isOpen, onClose }: InteriorsModalProps) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 md:p-10 bg-[#181818]/40 backdrop-blur-xs">
-      <div className="relative w-full max-w-3xl max-h-[85vh] overflow-y-auto bg-[#F3EFEA] border border-[#D8D1C7] shadow-none p-6 sm:p-10 text-[#181818]">
+      <div
+        data-lenis-prevent
+        className="relative w-full max-w-3xl max-h-[85vh] overflow-y-auto bg-[#F3EFEA] border border-[#D8D1C7] shadow-none p-6 sm:p-10 text-[#181818]"
+      >
         {/* Header */}
         <div className="flex items-start justify-between pb-6 border-b border-[#D8D1C7]">
           <div>
             <div className="text-[11px] tracking-[0.14em] uppercase text-[#5C5852] mb-1">
               INTERIOR ARCHITECTURE & FINISHES
             </div>
-            <h2 className="text-2xl sm:text-3xl font-light tracking-[-0.02em] uppercase">
+            <h2 className="font-serif text-2xl sm:text-3xl font-normal tracking-[-0.02em] uppercase">
               TACTILE MATERIALITY & MILLWORK
             </h2>
             <p className="text-[13px] text-[#5C5852] mt-1">
@@ -41,7 +44,7 @@ export function InteriorsModal({ isOpen, onClose }: InteriorsModalProps) {
             <div className="text-[11px] tracking-[0.1em] uppercase text-[#5C5852] mb-1">
               SURFACE 01
             </div>
-            <h3 className="text-[14px] font-medium text-[#181818]">
+            <h3 className="font-serif text-xl font-normal leading-[1.2] text-[#181818]">
               Fair-Faced Concrete (CEM III/B)
             </h3>
             <p className="text-[12px] text-[#5C5852] mt-1 leading-relaxed">
@@ -54,7 +57,7 @@ export function InteriorsModal({ isOpen, onClose }: InteriorsModalProps) {
             <div className="text-[11px] tracking-[0.1em] uppercase text-[#5C5852] mb-1">
               SURFACE 02
             </div>
-            <h3 className="text-[14px] font-medium text-[#181818]">
+            <h3 className="font-serif text-xl font-normal leading-[1.2] text-[#181818]">
               Alpine Cedar Louver Screens
             </h3>
             <p className="text-[12px] text-[#5C5852] mt-1 leading-relaxed">
@@ -67,7 +70,7 @@ export function InteriorsModal({ isOpen, onClose }: InteriorsModalProps) {
             <div className="text-[11px] tracking-[0.1em] uppercase text-[#5C5852] mb-1">
               SURFACE 03
             </div>
-            <h3 className="text-[14px] font-medium text-[#181818]">
+            <h3 className="font-serif text-xl font-normal leading-[1.2] text-[#181818]">
               Rift-Cut Swiss White Oak
             </h3>
             <p className="text-[12px] text-[#5C5852] mt-1 leading-relaxed">
@@ -80,7 +83,7 @@ export function InteriorsModal({ isOpen, onClose }: InteriorsModalProps) {
             <div className="text-[11px] tracking-[0.1em] uppercase text-[#5C5852] mb-1">
               SURFACE 04
             </div>
-            <h3 className="text-[14px] font-medium text-[#181818]">
+            <h3 className="font-serif text-xl font-normal leading-[1.2] text-[#181818]">
               Honed Taj Mahal Quartzite
             </h3>
             <p className="text-[12px] text-[#5C5852] mt-1 leading-relaxed">
